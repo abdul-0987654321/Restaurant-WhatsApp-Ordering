@@ -43,26 +43,38 @@ export function getWhatsAppStatus() {
 }
 
 /**
- * Custom Baileys auth store backed by PostgreSQL or SQLite (`wa_auth_state` table).
- * Keeps WhatsApp paired across Render redeploys when DATABASE_URL is set.
+ * Custom Baileys auth store backed by PostgreSQL or SQLite (`wa_auth_state` table)
+ * WITH an in-memory write-through cache so Signal key reads take 0ms instead of
+ * hitting remote Postgres 10-20x per WhatsApp message.
  */
 async function useDatabaseAuthState() {
+  const memCache = new Map(); // key -> parsed object | null (miss sentinel = not in map)
+
   const readData = async (key) => {
+    if (memCache.has(key)) return memCache.get(key);
     const raw = await getAuthEntry(key);
-    if (!raw) return null;
+    if (!raw) {
+      memCache.set(key, null);
+      return null;
+    }
     try {
-      return JSON.parse(raw, BufferJSON.reviver);
+      const parsed = JSON.parse(raw, BufferJSON.reviver);
+      memCache.set(key, parsed);
+      return parsed;
     } catch {
+      memCache.set(key, null);
       return null;
     }
   };
 
   const writeData = async (key, data) => {
+    memCache.set(key, data);
     const raw = JSON.stringify(data, BufferJSON.replacer);
     await setAuthEntry(key, raw);
   };
 
   const removeData = async (key) => {
+    memCache.set(key, null);
     await deleteAuthEntry(key);
   };
 
@@ -74,12 +86,24 @@ async function useDatabaseAuthState() {
       keys: {
         get: async (type, ids) => {
           const data = {};
-          await Promise.all(
-            ids.map(async (id) => {
-              const value = await readData(`${type}-${id}`);
-              data[id] = value || undefined;
-            })
-          );
+          const missing = [];
+          for (const id of ids) {
+            const key = `${type}-${id}`;
+            if (memCache.has(key)) {
+              const cached = memCache.get(key);
+              if (cached !== null) data[id] = cached;
+            } else {
+              missing.push(id);
+            }
+          }
+          if (missing.length > 0) {
+            await Promise.all(
+              missing.map(async (id) => {
+                const value = await readData(`${type}-${id}`);
+                data[id] = value || undefined;
+              })
+            );
+          }
           return data;
         },
         set: async (data) => {
@@ -88,10 +112,18 @@ async function useDatabaseAuthState() {
             for (const id of Object.keys(data[category] || {})) {
               const value = data[category][id];
               const key = `${category}-${id}`;
-              tasks.push(value ? writeData(key, value) : removeData(key));
+              if (value) {
+                memCache.set(key, value);
+                // Persist asynchronously without stalling Signal message throughput
+                tasks.push(setAuthEntry(key, JSON.stringify(value, BufferJSON.replacer)));
+              } else {
+                memCache.set(key, null);
+                tasks.push(deleteAuthEntry(key));
+              }
             }
           }
-          await Promise.all(tasks);
+          // Flush DB writes in background — memCache already has latest state for instant reads
+          Promise.all(tasks).catch(err => console.warn("[WhatsApp] auth persist warn:", err?.message || err));
         }
       }
     },
@@ -340,8 +372,9 @@ export async function startWhatsApp({ onStatus, onOrderCreated } = {}) {
           const { text, actionId } = extractIncoming(msg);
           if (!text && !actionId) continue;
 
-          await sock.readMessages([msg.key]).catch(() => {});
-          await sock.sendPresenceUpdate("composing", jid).catch(() => {});
+          // Non-blocking blue ticks & typing indicator so reply starts immediately
+          sock.readMessages([msg.key]).catch(() => {});
+          sock.sendPresenceUpdate("composing", jid).catch(() => {});
 
           await handleIncomingWhatsAppMessage({
             jid,
@@ -368,7 +401,7 @@ export async function startWhatsApp({ onStatus, onOrderCreated } = {}) {
             }
           });
 
-          await sock.sendPresenceUpdate("paused", jid).catch(() => {});
+          sock.sendPresenceUpdate("paused", jid).catch(() => {});
         } catch (err) {
           console.error("[WhatsApp] message handler error:", err?.message || err);
         }

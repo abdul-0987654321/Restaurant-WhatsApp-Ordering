@@ -67,8 +67,8 @@ Rules:
     const completion = await openai.chat.completions.create({
       model: config.openaiModel,
       response_format: { type: "json_object" },
-      temperature: 0.2,
-      max_tokens: 400,
+      temperature: 0.1,
+      max_tokens: 220,
       messages: [
         { role: "system", content: systemPrompt },
         ...history,

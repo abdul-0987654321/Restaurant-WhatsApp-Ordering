@@ -9,6 +9,52 @@ import {
 } from "./db.js";
 import { analyzeCustomerMessage } from "./openai.js";
 
+/* -------------------- In-Memory Caches for Sub-Second Replies -------------------- */
+const MENU_TTL_MS = 60_000;
+let menuCache = { items: null, expiresAt: 0 };
+const sessionCache = new Map(); // jid -> session
+const historyCache = new Map(); // jid -> [{ role, content }]
+
+export function invalidateMenuCache() {
+  menuCache = { items: null, expiresAt: 0 };
+}
+
+async function getCachedMenu() {
+  if (menuCache.items && Date.now() < menuCache.expiresAt) {
+    return menuCache.items;
+  }
+  const items = await listMenuItems({ includeUnavailable: false });
+  menuCache = { items, expiresAt: Date.now() + MENU_TTL_MS };
+  return items;
+}
+
+async function getCachedSession(jid) {
+  if (sessionCache.has(jid)) return sessionCache.get(jid);
+  const loaded = (await getSession(jid)) || defaultSession();
+  sessionCache.set(jid, loaded);
+  return loaded;
+}
+
+function persistSessionAsync(jid, session) {
+  sessionCache.set(jid, session);
+  saveSession(jid, session).catch(err => console.warn("[Bot] session persist warn:", err?.message || err));
+}
+
+function logMessageAsync(jid, role, content) {
+  const list = historyCache.get(jid) || [];
+  list.push({ role, content });
+  if (list.length > 12) list.splice(0, list.length - 12);
+  historyCache.set(jid, list);
+  appendMessage(jid, role, content).catch(err => console.warn("[Bot] msg log warn:", err?.message || err));
+}
+
+async function getCachedHistory(jid, limit = 10) {
+  if (historyCache.has(jid)) return historyCache.get(jid).slice(-limit);
+  const rows = await getRecentMessages(jid, limit);
+  historyCache.set(jid, rows);
+  return rows;
+}
+
 function defaultSession() {
   return {
     stage: "welcome", // welcome | menu | awaiting_type | awaiting_details | awaiting_confirm
@@ -212,12 +258,16 @@ export async function handleIncomingWhatsAppMessage({
   sendInteractive,
   onOrderCreated
 }) {
-  const menuItems = await listMenuItems({ includeUnavailable: false });
-  let session = (await getSession(jid)) || defaultSession();
+  const [menuItems, loadedSession] = await Promise.all([
+    getCachedMenu(),
+    getCachedSession(jid)
+  ]);
+  let session = loadedSession;
   const userContent = actionId ? `[button:${actionId}] ${text || ""}`.trim() : (text || "").trim();
   if (!userContent) return;
 
-  await appendMessage(jid, "user", userContent);
+  // Log incoming message in background (0ms reply blocking)
+  logMessageAsync(jid, "user", userContent);
 
   const finalizeOrder = async () => {
     const cartSummary = computeCart(session.cart, menuItems);
@@ -240,7 +290,7 @@ export async function handleIncomingWhatsAppMessage({
     });
 
     session = defaultSession();
-    await saveSession(jid, session);
+    persistSessionAsync(jid, session);
 
     const confirmText = [
       `✅ *Order confirmed! ${order.id}*`,
@@ -259,18 +309,18 @@ export async function handleIncomingWhatsAppMessage({
       body: confirmText,
       buttons: [{ id: "action_view_menu", text: "Order Again" }]
     });
-    await appendMessage(jid, "assistant", confirmText);
+    logMessageAsync(jid, "assistant", confirmText);
 
     if (onOrderCreated) await onOrderCreated(order);
   };
 
-  /* ---- 1. Deterministic interactive button / list replies ---- */
+  /* ---- 1. Deterministic interactive button / list replies (instant!) ---- */
   if (actionId) {
     if (actionId === "action_view_menu") {
       session.stage = "menu";
-      await saveSession(jid, session);
+      persistSessionAsync(jid, session);
       await sendMenuList(sendMessage, sendInteractive, jid, menuItems, "Tap *Browse Menu* below to add items, or just tell me what you'd like!");
-      await appendMessage(jid, "assistant", "Sent interactive menu list.");
+      logMessageAsync(jid, "assistant", "Sent interactive menu list.");
       return;
     }
 
@@ -280,7 +330,7 @@ export async function handleIncomingWhatsAppMessage({
       if (item) {
         session.cart[item.id] = (session.cart[item.id] || 0) + 1;
         session.stage = "menu";
-        await saveSession(jid, session);
+        persistSessionAsync(jid, session);
         const cartSummary = computeCart(session.cart, menuItems);
         await sendInteractiveButtons(sendMessage, sendInteractive, jid, {
           header: `Added ${item.name}`,
@@ -291,7 +341,7 @@ export async function handleIncomingWhatsAppMessage({
             { id: "action_clear_cart", text: "Clear Cart" }
           ]
         });
-        await appendMessage(jid, "assistant", `Added ${item.name} to cart.`);
+        logMessageAsync(jid, "assistant", `Added ${item.name} to cart.`);
         return;
       }
     }
@@ -304,7 +354,7 @@ export async function handleIncomingWhatsAppMessage({
 
     if (actionId === "action_clear_cart" || actionId === "action_cancel") {
       session = defaultSession();
-      await saveSession(jid, session);
+      persistSessionAsync(jid, session);
       await sendInteractiveButtons(sendMessage, sendInteractive, jid, {
         body: actionId === "action_cancel" ? "Order cancelled. No worries — tap below whenever you're ready!" : "Cart cleared! Tap *View Menu* to start fresh.",
         buttons: [{ id: "action_view_menu", text: "View Menu" }]
@@ -319,7 +369,7 @@ export async function handleIncomingWhatsAppMessage({
         return;
       }
       session.stage = "awaiting_type";
-      await saveSession(jid, session);
+      persistSessionAsync(jid, session);
       await sendOrderTypePrompt(sendMessage, sendInteractive, jid, cartSummary);
       return;
     }
@@ -330,12 +380,12 @@ export async function handleIncomingWhatsAppMessage({
         session.address = "Counter pickup";
       }
       session.stage = "awaiting_details";
-      await saveSession(jid, session);
+      persistSessionAsync(jid, session);
       const prompt = session.orderType === "Delivery"
         ? "Great! Please reply with your *Name, Delivery Address* (example: _Oliver Smith, 14 Baker St_)."
         : `Perfect! Please reply with your *Name* for counter pickup (example: _${pushName || "Oliver Smith"}_).`;
       await sendMessage(jid, { text: prompt });
-      await appendMessage(jid, "assistant", prompt);
+      logMessageAsync(jid, "assistant", prompt);
       return;
     }
 
@@ -345,20 +395,20 @@ export async function handleIncomingWhatsAppMessage({
     }
   }
 
-  /* ---- 2. Quick keyword shortcuts (works even without OpenAI) ---- */
+  /* ---- 2. Quick keyword shortcuts (instant, bypasses OpenAI) ---- */
   const lower = (text || "").trim().toLowerCase();
   if (["hi", "hello", "hey", "start", "salam", "assalam o alaikum", "aoa"].includes(lower)) {
-    await saveSession(jid, session);
+    persistSessionAsync(jid, session);
     await sendWelcome(sendMessage, sendInteractive, jid, pushName);
-    await appendMessage(jid, "assistant", "Sent welcome message with View Menu button.");
+    logMessageAsync(jid, "assistant", "Sent welcome message with View Menu button.");
     return;
   }
 
   if (["menu", "view menu", "show menu"].includes(lower)) {
     session.stage = "menu";
-    await saveSession(jid, session);
+    persistSessionAsync(jid, session);
     await sendMenuList(sendMessage, sendInteractive, jid, menuItems, "Here's today's fresh menu! Tap *Browse Menu* or reply with item names.");
-    await appendMessage(jid, "assistant", "Sent interactive menu list.");
+    logMessageAsync(jid, "assistant", "Sent interactive menu list.");
     return;
   }
 
@@ -369,7 +419,7 @@ export async function handleIncomingWhatsAppMessage({
 
   if (lower === "reset" || lower === "cancel") {
     session = defaultSession();
-    await saveSession(jid, session);
+    persistSessionAsync(jid, session);
     await sendWelcome(sendMessage, sendInteractive, jid, pushName);
     return;
   }
@@ -381,14 +431,14 @@ export async function handleIncomingWhatsAppMessage({
       session.customerName = parsed.name;
       session.address = session.orderType === "Pickup" ? "Counter pickup" : parsed.address;
       session.stage = "awaiting_confirm";
-      await saveSession(jid, session);
+      persistSessionAsync(jid, session);
       await sendConfirmPrompt(sendMessage, sendInteractive, jid, session, computeCart(session.cart, menuItems));
       return;
     }
   }
 
-  /* ---- 4. OpenAI Natural Language Processing ---- */
-  const recentMessages = await getRecentMessages(jid, 10);
+  /* ---- 4. OpenAI Natural Language Processing (cached history, low latency) ---- */
+  const recentMessages = await getCachedHistory(jid, 8);
   const ai = await analyzeCustomerMessage({ text, menuItems, session, recentMessages });
 
   if (ai) {
@@ -418,34 +468,34 @@ export async function handleIncomingWhatsAppMessage({
 
     if (ai.intent === "cancel") {
       session = defaultSession();
-      await saveSession(jid, session);
+      persistSessionAsync(jid, session);
       await sendInteractiveButtons(sendMessage, sendInteractive, jid, {
         body: ai.reply || "Order cancelled. Tap below to start a new order.",
         buttons: [{ id: "action_view_menu", text: "View Menu" }]
       });
-      await appendMessage(jid, "assistant", ai.reply || "Order cancelled.");
+      logMessageAsync(jid, "assistant", ai.reply || "Order cancelled.");
       return;
     }
 
     const cartSummary = computeCart(session.cart, menuItems);
 
     if (ai.intent === "confirm_order" && cartSummary.items.length > 0 && session.orderType && session.customerName && (session.orderType === "Pickup" || session.address)) {
-      await saveSession(jid, session);
+      persistSessionAsync(jid, session);
       await finalizeOrder();
       return;
     }
 
     if (ai.intent === "view_menu") {
       session.stage = "menu";
-      await saveSession(jid, session);
+      persistSessionAsync(jid, session);
       await sendMenuList(sendMessage, sendInteractive, jid, menuItems, ai.reply || "Here's today's menu!");
-      await appendMessage(jid, "assistant", ai.reply || "Sent menu.");
+      logMessageAsync(jid, "assistant", ai.reply || "Sent menu.");
       return;
     }
 
     if (cartChanged) {
       session.stage = "menu";
-      await saveSession(jid, session);
+      persistSessionAsync(jid, session);
       if (cartSummary.items.length > 0) {
         await sendInteractiveButtons(sendMessage, sendInteractive, jid, {
           header: "Cart Updated",
@@ -462,25 +512,25 @@ export async function handleIncomingWhatsAppMessage({
           buttons: [{ id: "action_view_menu", text: "View Menu" }]
         });
       }
-      await appendMessage(jid, "assistant", ai.reply || "Cart updated.");
+      logMessageAsync(jid, "assistant", ai.reply || "Cart updated.");
       return;
     }
 
     if (ai.intent === "checkout" && cartSummary.items.length > 0) {
       session.stage = "awaiting_type";
-      await saveSession(jid, session);
+      persistSessionAsync(jid, session);
       await sendOrderTypePrompt(sendMessage, sendInteractive, jid, cartSummary);
       return;
     }
 
     if (session.orderType && session.customerName && (session.orderType === "Pickup" || session.address) && cartSummary.items.length > 0) {
       session.stage = "awaiting_confirm";
-      await saveSession(jid, session);
+      persistSessionAsync(jid, session);
       await sendConfirmPrompt(sendMessage, sendInteractive, jid, session, cartSummary);
       return;
     }
 
-    await saveSession(jid, session);
+    persistSessionAsync(jid, session);
     const body = ai.reply || "Tap *View Menu* to browse our dishes and place your order!";
     await sendInteractiveButtons(sendMessage, sendInteractive, jid, {
       body,
@@ -488,11 +538,11 @@ export async function handleIncomingWhatsAppMessage({
         ? [{ id: "action_checkout", text: "Checkout" }, { id: "action_view_menu", text: "View Menu" }]
         : [{ id: "action_view_menu", text: "View Menu" }]
     });
-    await appendMessage(jid, "assistant", body);
+    logMessageAsync(jid, "assistant", body);
     return;
   }
 
   /* ---- 5. Graceful fallback when OPENAI_API_KEY is missing ---- */
-  await saveSession(jid, session);
+  persistSessionAsync(jid, session);
   await sendWelcome(sendMessage, sendInteractive, jid, pushName);
 }

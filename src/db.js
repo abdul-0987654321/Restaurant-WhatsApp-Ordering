@@ -23,8 +23,9 @@ let mode = "sqlite"; // 'postgres' | 'sqlite'
 let pgPool = null;
 let sqlDb = null;
 let sqliteFilePath = "";
+let sqliteSaveTimer = null;
 
-function persistSqlite() {
+function persistSqliteImmediate() {
   if (mode !== "sqlite" || !sqlDb) return;
   const dir = path.dirname(sqliteFilePath);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -32,6 +33,15 @@ function persistSqlite() {
   const tmpPath = `${sqliteFilePath}.tmp`;
   fs.writeFileSync(tmpPath, Buffer.from(data));
   fs.renameSync(tmpPath, sqliteFilePath);
+}
+
+function persistSqlite() {
+  if (mode !== "sqlite" || !sqlDb) return;
+  if (sqliteSaveTimer) clearTimeout(sqliteSaveTimer);
+  sqliteSaveTimer = setTimeout(() => {
+    sqliteSaveTimer = null;
+    persistSqliteImmediate();
+  }, 60);
 }
 
 function sqliteAll(query, params = []) {
@@ -106,7 +116,12 @@ export async function initDb() {
     const needsSsl = !parsedHost.includes("localhost") && !parsedHost.includes("127.0.0.1");
     pgPool = new Pool({
       connectionString: config.databaseUrl,
-      ssl: needsSsl ? { rejectUnauthorized: false } : false
+      ssl: needsSsl ? { rejectUnauthorized: false } : false,
+      max: 10,
+      min: 1,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 8000,
+      keepAlive: true
     });
 
     try {
@@ -523,9 +538,13 @@ export async function clearAuthState() {
 }
 
 export async function closeDb() {
+  if (sqliteSaveTimer) {
+    clearTimeout(sqliteSaveTimer);
+    sqliteSaveTimer = null;
+  }
   if (pgPool) await pgPool.end();
   if (sqlDb) {
-    persistSqlite();
+    persistSqliteImmediate();
     sqlDb.close();
   }
 }

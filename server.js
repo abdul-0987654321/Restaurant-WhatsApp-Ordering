@@ -16,6 +16,7 @@ import {
   closeDb
 } from "./src/db.js";
 import { isOpenAiConfigured } from "./src/openai.js";
+import { invalidateMenuCache } from "./src/bot.js";
 import {
   startWhatsApp,
   getWhatsAppStatus,
@@ -148,6 +149,7 @@ app.post("/api/menu", requireAuth, async (req, res) => {
       return res.status(400).json({ error: "Valid name and positive price required" });
     }
     const saved = await saveMenuItem({ id, name, description, price, category, available });
+    invalidateMenuCache();
     return res.json({ item: saved });
   } catch (err) {
     return res.status(400).json({ error: err.message });
@@ -156,6 +158,7 @@ app.post("/api/menu", requireAuth, async (req, res) => {
 
 app.delete("/api/menu/:id", requireAuth, async (req, res) => {
   await deleteMenuItem(req.params.id);
+  invalidateMenuCache();
   res.json({ ok: true });
 });
 
