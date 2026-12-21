@@ -1,0 +1,2179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WhatsApp Ordering Bot — Live Demo | Abdul Dev</title>
+  <meta name="description" content="Interactive WhatsApp Ordering Bot live demo built by Abdul Dev (abduldev.tech). Real-time menu, checkout, and Owner Orders Dashboard." />
+  <style>
+    :root {
+      --bg-root: #07100e;
+      --bg-elevated: #0c1715;
+      --bg-surface: #101e1b;
+      --bg-surface-2: #152622;
+      --brand-dark: #04342c;
+      --brand-dark-hover: #06473c;
+      --brand-mint: #e1f5ee;
+      --brand-accent: #9fe1cb;
+      --brand-accent-strong: #58d5ad;
+      --brand-wa: #25d366;
+      --text-primary: #ecf7f3;
+      --text-secondary: #98b3aa;
+      --text-muted: #69857c;
+      --border-subtle: rgba(159, 225, 203, 0.14);
+      --border-strong: rgba(159, 225, 203, 0.28);
+      --status-new-bg: rgba(88, 213, 173, 0.14);
+      --status-new-border: rgba(88, 213, 173, 0.38);
+      --status-new-text: #86ecc9;
+      --status-prep-bg: rgba(245, 185, 66, 0.14);
+      --status-prep-border: rgba(245, 185, 66, 0.38);
+      --status-prep-text: #f7c96a;
+      --status-done-bg: rgba(148, 175, 166, 0.13);
+      --status-done-border: rgba(148, 175, 166, 0.28);
+      --status-done-text: #b7ccc5;
+      --shadow-panel: 0 18px 50px rgba(0, 0, 0, 0.42);
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: var(--font-sans);
+      background:
+        radial-gradient(900px 500px at 12% -10%, rgba(4, 52, 44, 0.55), transparent 60%),
+        radial-gradient(700px 420px at 92% 0%, rgba(88, 213, 173, 0.10), transparent 55%),
+        var(--bg-root);
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      overflow: hidden;
+    }
+
+    /* Scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(159, 225, 203, 0.18);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(159, 225, 203, 0.32);
+    }
+
+    /* App Shell */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100%;
+    }
+
+    /* Top Header Bar */
+    .topbar {
+      height: 56px;
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 12px;
+      padding: 0 22px;
+      background: rgba(9, 18, 16, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-subtle);
+      z-index: 20;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, var(--brand-dark) 0%, #0b5d4e 100%);
+      border: 1px solid rgba(159, 225, 203, 0.35);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 4px 14px rgba(4, 52, 44, 0.55);
+    }
+
+    .brand-title {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand-title .dot {
+      color: var(--brand-accent);
+      margin: 0 6px;
+    }
+
+    .brand-title .sub {
+      color: var(--brand-mint);
+      font-weight: 500;
+      opacity: 0.9;
+    }
+
+    .topbar-center {
+      display: flex;
+      justify-content: center;
+    }
+
+    .demo-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(4, 52, 44, 0.72);
+      border: 1px solid var(--border-strong);
+      color: var(--brand-mint);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+    }
+
+    .demo-pill .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--brand-accent-strong);
+      box-shadow: 0 0 0 3px rgba(88, 213, 173, 0.22);
+      animation: pulseDot 2s ease-in-out infinite;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(0.85); opacity: 0.7; }
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    .btn-reset {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .btn-reset:hover {
+      background: var(--bg-surface-2);
+      border-color: var(--border-strong);
+      color: var(--brand-mint);
+    }
+
+    .btn-reset:active {
+      transform: translateY(1px);
+    }
+
+    .site-badge {
+      display: inline-flex;
+      align-items: center;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 8px;
+      background: var(--brand-mint);
+      color: var(--brand-dark);
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      text-decoration: none;
+      transition: transform 0.15s ease, background 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .site-badge:hover {
+      background: var(--brand-accent);
+      transform: translateY(-1px);
+    }
+
+    /* Main Split Viewport */
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(360px, 42%) minmax(0, 58%);
+      gap: 18px;
+      padding: 16px 20px;
+      max-width: 1520px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    /* Left Column: WhatsApp Mobile/Chat Frame */
+    .phone-stage {
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: stretch;
+    }
+
+    .wa-frame {
+      width: 100%;
+      max-width: 520px;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: #0a1412;
+      border-radius: 22px;
+      border: 1px solid rgba(159, 225, 203, 0.22);
+      box-shadow: var(--shadow-panel), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .wa-header {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 14px;
+      background: linear-gradient(180deg, #063d33 0%, #04342c 100%);
+      border-bottom: 1px solid rgba(159, 225, 203, 0.18);
+      gap: 10px;
+    }
+
+    .wa-contact {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .wa-avatar {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--brand-accent) 0%, #3ca785 100%);
+      color: var(--brand-dark);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 13px;
+      position: relative;
+      flex-shrink: 0;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+    }
+
+    .wa-avatar .online-ring {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--brand-wa);
+      border: 2px solid #04342c;
+    }
+
+    .wa-meta {
+      min-width: 0;
+    }
+
+    .wa-name {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 14px;
+      font-weight: 650;
+      color: #f3fcf8;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .wa-status {
+      font-size: 11.5px;
+      color: var(--brand-accent);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 1px;
+    }
+
+    .wa-status.is-typing {
+      color: #6ff0be;
+      font-weight: 500;
+    }
+
+    .wa-header-badge {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--brand-mint);
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(159, 225, 203, 0.24);
+      padding: 4px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* Chat Canvas */
+    .wa-messages {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 14px 13px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      scroll-behavior: smooth;
+      background-color: #0b1614;
+      background-image:
+        radial-gradient(rgba(159, 225, 203, 0.055) 1px, transparent 1px),
+        radial-gradient(rgba(159, 225, 203, 0.035) 1px, transparent 1px);
+      background-size: 26px 26px;
+      background-position: 0 0, 13px 13px;
+    }
+
+    .date-chip {
+      align-self: center;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      background: rgba(16, 30, 27, 0.92);
+      border: 1px solid var(--border-subtle);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 2px;
+    }
+
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      max-width: 90%;
+      animation: msgIn 0.22s cubic-bezier(0.2, 0.85, 0.3, 1);
+    }
+
+    @keyframes msgIn {
+      from { opacity: 0; transform: translateY(8px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .msg-row.bot {
+      align-self: flex-start;
+    }
+
+    .msg-row.user {
+      align-self: flex-end;
+    }
+
+    .msg-row.wide {
+      max-width: 97%;
+      width: 97%;
+    }
+
+    .bubble {
+      padding: 9px 12px 7px;
+      border-radius: 13px;
+      font-size: 13px;
+      line-height: 1.45;
+      position: relative;
+      word-wrap: break-word;
+    }
+
+    .msg-row.bot .bubble {
+      background: #132420;
+      color: var(--text-primary);
+      border: 1px solid rgba(159, 225, 203, 0.14);
+      border-top-left-radius: 4px;
+    }
+
+    .msg-row.user .bubble {
+      background: #0a5143;
+      color: #f3fcf8;
+      border: 1px solid rgba(159, 225, 203, 0.24);
+      border-top-right-radius: 4px;
+    }
+
+    .msg-meta {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 4px;
+      margin-top: 4px;
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .msg-row.user .msg-meta {
+      color: rgba(225, 245, 238, 0.72);
+    }
+
+    /* Quick Reply Buttons */
+    .quick-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 7px;
+    }
+
+    .quick-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(159, 225, 203, 0.36);
+      background: rgba(4, 52, 44, 0.8);
+      color: var(--brand-mint);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .quick-btn:hover:not(:disabled) {
+      background: var(--brand-accent);
+      color: var(--brand-dark);
+      border-color: var(--brand-accent);
+      transform: translateY(-1px);
+    }
+
+    .quick-btn.primary {
+      background: var(--brand-accent);
+      color: var(--brand-dark);
+      border-color: var(--brand-accent);
+    }
+
+    .quick-btn.primary:hover:not(:disabled) {
+      background: var(--brand-mint);
+    }
+
+    .quick-btn.selected {
+      background: var(--brand-accent);
+      color: var(--brand-dark);
+      border-color: var(--brand-accent);
+      box-shadow: 0 0 0 2px rgba(159, 225, 203, 0.22);
+    }
+
+    .quick-btn:disabled {
+      opacity: 0.55;
+      cursor: default;
+      transform: none;
+    }
+
+    .quick-btn.demo-pill-btn {
+      background: rgba(225, 245, 238, 0.1);
+      border: 1px dashed rgba(159, 225, 203, 0.55);
+      color: var(--brand-mint);
+      width: 100%;
+      justify-content: flex-start;
+      border-radius: 10px;
+      padding: 8px 11px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .quick-btn.demo-pill-btn:hover:not(:disabled) {
+      background: var(--brand-mint);
+      color: var(--brand-dark);
+      border-style: solid;
+    }
+
+    /* Interactive Menu Cards */
+    .menu-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin-top: 8px;
+    }
+
+    .menu-card {
+      display: grid;
+      grid-template-columns: 38px 1fr auto;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 9px;
+      border-radius: 10px;
+      background: rgba(7, 16, 14, 0.65);
+      border: 1px solid rgba(159, 225, 203, 0.14);
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .menu-card:hover {
+      border-color: rgba(159, 225, 203, 0.32);
+      background: rgba(7, 16, 14, 0.9);
+    }
+
+    .menu-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, rgba(4, 52, 44, 0.95), rgba(16, 78, 66, 0.7));
+      border: 1px solid rgba(159, 225, 203, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--brand-accent);
+      flex-shrink: 0;
+    }
+
+    .menu-info {
+      min-width: 0;
+    }
+
+    .menu-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      line-height: 1.25;
+    }
+
+    .menu-price {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--brand-accent);
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .menu-desc {
+      font-size: 10.5px;
+      font-weight: 400;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .menu-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .btn-add {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(159, 225, 203, 0.38);
+      background: var(--brand-dark);
+      color: var(--brand-mint);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      white-space: nowrap;
+    }
+
+    .btn-add:hover {
+      background: var(--brand-accent);
+      color: var(--brand-dark);
+      border-color: var(--brand-accent);
+    }
+
+    .btn-add.in-cart {
+      background: rgba(159, 225, 203, 0.16);
+      color: var(--brand-accent);
+    }
+
+    .qty-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 20px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--brand-accent);
+      color: var(--brand-dark);
+      font-size: 10.5px;
+      font-weight: 800;
+    }
+
+    /* Order Confirmation Card inside Chat */
+    .confirm-card {
+      margin-top: 6px;
+      padding: 10px 11px;
+      border-radius: 10px;
+      background: linear-gradient(145deg, rgba(4, 52, 44, 0.85), rgba(10, 26, 22, 0.92));
+      border: 1px solid rgba(88, 213, 173, 0.38);
+    }
+
+    .confirm-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 7px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(159, 225, 203, 0.16);
+    }
+
+    .confirm-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--brand-mint);
+    }
+
+    .confirm-check {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--brand-accent-strong);
+      color: var(--brand-dark);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .confirm-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 11.8px;
+      color: var(--text-secondary);
+      margin-top: 4px;
+    }
+
+    .confirm-row strong {
+      color: var(--text-primary);
+      font-weight: 600;
+      text-align: right;
+    }
+
+    .confirm-row.total {
+      margin-top: 7px;
+      padding-top: 6px;
+      border-top: 1px dashed rgba(159, 225, 203, 0.2);
+      font-size: 12.5px;
+      color: var(--brand-mint);
+      font-weight: 700;
+    }
+
+    .confirm-row.total strong {
+      color: var(--brand-accent);
+      font-size: 13.5px;
+    }
+
+    /* Typing Indicator */
+    .typing-bubble {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 10px 14px;
+      border-radius: 13px;
+      border-top-left-radius: 4px;
+      background: #132420;
+      border: 1px solid rgba(159, 225, 203, 0.14);
+    }
+
+    .typing-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--brand-accent);
+      opacity: 0.45;
+      animation: typingBounce 1.1s infinite ease-in-out;
+    }
+
+    .typing-dot:nth-child(2) { animation-delay: 0.16s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.32s; }
+
+    @keyframes typingBounce {
+      0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
+      30% { transform: translateY(-4px); opacity: 1; }
+    }
+
+    /* Cart Bar */
+    .cart-bar {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 13px;
+      background: linear-gradient(90deg, #04342c 0%, #094439 100%);
+      border-top: 1px solid rgba(159, 225, 203, 0.28);
+      animation: slideUp 0.18s ease;
+    }
+
+    .cart-bar.hidden {
+      display: none;
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(8px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .cart-summary {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--brand-mint);
+    }
+
+    .cart-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: rgba(159, 225, 203, 0.18);
+      color: var(--brand-accent);
+    }
+
+    .btn-checkout {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 14px;
+      border-radius: 8px;
+      border: none;
+      background: var(--brand-accent);
+      color: var(--brand-dark);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 750;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+    }
+
+    .btn-checkout:hover {
+      background: var(--brand-mint);
+      transform: translateY(-1px);
+    }
+
+    /* Chat Input Bar */
+    .wa-input-bar {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      background: #0d1a17;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .wa-input {
+      flex: 1;
+      height: 36px;
+      padding: 0 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border-subtle);
+      background: #132521;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 12.8px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .wa-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .wa-input:focus {
+      border-color: var(--brand-accent);
+      box-shadow: 0 0 0 2px rgba(159, 225, 203, 0.14);
+    }
+
+    .wa-send-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: none;
+      background: var(--brand-accent);
+      color: var(--brand-dark);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.14s ease, background 0.14s ease;
+    }
+
+    .wa-send-btn:hover {
+      background: var(--brand-mint);
+      transform: scale(1.04);
+    }
+
+    /* Right Column: Owner Orders Dashboard */
+    .dashboard {
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: rgba(12, 23, 21, 0.92);
+      border-radius: 22px;
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-panel);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .dash-header {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 15px 20px 13px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: linear-gradient(180deg, rgba(4, 52, 44, 0.28) 0%, transparent 100%);
+    }
+
+    .dash-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .dash-title {
+      margin: 0;
+      font-size: 16.5px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .dash-subtitle {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .live-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(88, 213, 173, 0.12);
+      border: 1px solid rgba(88, 213, 173, 0.35);
+      color: var(--brand-accent);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .live-badge .pulse {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--brand-accent-strong);
+      animation: pulseDot 1.6s ease-in-out infinite;
+    }
+
+    .new-alert-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--brand-accent);
+      color: var(--brand-dark);
+      font-size: 11px;
+      font-weight: 800;
+      animation: popIn 0.26s cubic-bezier(0.2, 1.3, 0.4, 1);
+    }
+
+    .new-alert-badge.hidden {
+      display: none;
+    }
+
+    @keyframes popIn {
+      from { transform: scale(0.7); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    /* Toast Notification */
+    .toast-container {
+      position: absolute;
+      top: 64px;
+      right: 20px;
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .toast {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #064338 0%, #0d2b25 100%);
+      border: 1px solid rgba(159, 225, 203, 0.48);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(88, 213, 173, 0.14);
+      color: var(--brand-mint);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      animation: toastIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+
+    .toast.leaving {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.96);
+    }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(-10px) translateX(12px) scale(0.96); }
+      to { opacity: 1; transform: translateY(0) translateX(0) scale(1); }
+    }
+
+    .toast-icon {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--brand-accent-strong);
+      color: var(--brand-dark);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* KPI Row */
+    .kpi-grid {
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      padding: 14px 20px;
+    }
+
+    .kpi-card {
+      padding: 12px 14px;
+      border-radius: 13px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.25s ease, transform 0.2s ease, box-shadow 0.25s ease;
+    }
+
+    .kpi-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 3px;
+      background: linear-gradient(180deg, var(--brand-accent), rgba(4, 52, 44, 0.4));
+      opacity: 0.7;
+    }
+
+    .kpi-card.bump {
+      border-color: rgba(159, 225, 203, 0.55);
+      box-shadow: 0 0 22px rgba(88, 213, 173, 0.2);
+      transform: translateY(-2px);
+    }
+
+    .kpi-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .kpi-value {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: var(--text-primary);
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kpi-card.revenue .kpi-value {
+      color: var(--brand-accent);
+    }
+
+    .kpi-sub {
+      font-size: 10.8px;
+      color: var(--text-muted);
+    }
+
+    /* Orders Panel */
+    .orders-section {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 0 20px 14px;
+    }
+
+    .orders-toolbar {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 9px;
+    }
+
+    .orders-heading {
+      font-size: 12.5px;
+      font-weight: 650;
+      color: var(--brand-mint);
+      letter-spacing: 0.01em;
+    }
+
+    .orders-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .orders-table-wrap {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      border-radius: 13px;
+      border: 1px solid var(--border-subtle);
+      background: rgba(10, 19, 17, 0.72);
+    }
+
+    .orders-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+
+    .orders-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      background: #10201d;
+      color: var(--text-secondary);
+      font-size: 10.8px;
+      font-weight: 650;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      text-align: left;
+      padding: 10px 11px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .orders-table tbody tr {
+      border-bottom: 1px solid rgba(159, 225, 203, 0.08);
+      transition: background 0.18s ease;
+    }
+
+    .orders-table tbody tr:last-child {
+      border-bottom: none;
+    }
+
+    .orders-table tbody tr:hover {
+      background: rgba(159, 225, 203, 0.045);
+    }
+
+    .orders-table tbody tr.row-highlight {
+      animation: newOrderGlow 2.4s ease-out forwards;
+    }
+
+    @keyframes newOrderGlow {
+      0% {
+        background: rgba(88, 213, 173, 0.30);
+        box-shadow: inset 3px 0 0 var(--brand-accent-strong);
+      }
+      45% {
+        background: rgba(88, 213, 173, 0.16);
+        box-shadow: inset 3px 0 0 var(--brand-accent-strong);
+      }
+      100% {
+        background: rgba(88, 213, 173, 0.05);
+        box-shadow: inset 3px 0 0 rgba(88, 213, 173, 0.55);
+      }
+    }
+
+    .orders-table td {
+      padding: 11px 11px;
+      font-size: 12.2px;
+      color: var(--text-primary);
+      vertical-align: middle;
+    }
+
+    .col-id { width: 12%; }
+    .col-customer { width: 19%; }
+    .col-items { width: 24%; }
+    .col-type { width: 11%; }
+    .col-total { width: 8%; }
+    .col-time { width: 11%; }
+    .col-status { width: 15%; }
+
+    .order-id {
+      font-weight: 700;
+      color: var(--brand-mint);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .customer-name {
+      font-weight: 600;
+      color: var(--text-primary);
+      line-height: 1.25;
+    }
+
+    .customer-sub {
+      font-size: 10.6px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .items-text {
+      font-size: 11.6px;
+      color: var(--text-secondary);
+      line-height: 1.35;
+    }
+
+    .type-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 10.8px;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(159, 225, 203, 0.14);
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .order-total {
+      font-weight: 750;
+      color: var(--brand-accent);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .order-time {
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .order-time.fresh {
+      color: var(--brand-accent);
+      font-weight: 600;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      min-width: 82px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.12s ease, filter 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .status-pill:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.08);
+    }
+
+    .status-pill:active {
+      transform: translateY(0);
+    }
+
+    .status-pill::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+
+    .status-pill.status-New {
+      background: var(--status-new-bg);
+      border-color: var(--status-new-border);
+      color: var(--status-new-text);
+    }
+
+    .status-pill.status-Preparing {
+      background: var(--status-prep-bg);
+      border-color: var(--status-prep-border);
+      color: var(--status-prep-text);
+    }
+
+    .status-pill.status-Delivered {
+      background: var(--status-done-bg);
+      border-color: var(--status-done-border);
+      color: var(--status-done-text);
+    }
+
+    /* Dashboard Footer */
+    .dash-footer {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 20px;
+      border-top: 1px solid var(--border-subtle);
+      background: rgba(8, 16, 14, 0.72);
+      font-size: 11.2px;
+      color: var(--text-muted);
+    }
+
+    .dash-footer-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .dash-footer strong {
+      color: var(--brand-mint);
+      font-weight: 600;
+    }
+
+    /* Compact laptops (1280x720) fine-tuning */
+    @media (max-height: 760px) and (min-width: 961px) {
+      .topbar { height: 50px; }
+      .workspace { padding: 12px 18px; gap: 14px; }
+      .kpi-grid { padding: 11px 18px; gap: 10px; }
+      .kpi-card { padding: 10px 12px; }
+      .kpi-value { font-size: 21px; }
+      .dash-header { padding: 12px 18px 10px; }
+      .orders-section { padding: 0 18px 11px; }
+      .orders-table thead th,
+      .orders-table td { padding: 9px 8px; }
+      .status-pill { min-width: 76px; padding: 4px 8px; font-size: 10.6px; }
+    }
+
+    /* Tablet & Mobile Responsive Fallback */
+    @media (max-width: 960px) {
+      html, body {
+        overflow: auto;
+        height: auto;
+      }
+      .app-shell {
+        height: auto;
+        min-height: 100vh;
+      }
+      .topbar {
+        grid-template-columns: 1fr auto;
+        padding: 0 14px;
+      }
+      .topbar-center {
+        display: none;
+      }
+      .workspace {
+        grid-template-columns: 1fr;
+        padding: 14px;
+      }
+      .wa-frame {
+        max-width: none;
+        height: 620px;
+      }
+      .orders-table-wrap {
+        overflow-x: auto;
+      }
+      .orders-table {
+        min-width: 680px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Minimal Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <path d="M4 17.5L10.2 5h2.6L19 17.5h-2.9l-1.3-2.9H8.2l-1.3 2.9H4zm5.2-5.1h4.6l-2.3-5.1-2.3 5.1z" fill="#E1F5EE"/>
+            <circle cx="19.5" cy="19.5" r="2.2" fill="#9FE1CB"/>
+          </svg>
+        </span>
+        <div class="brand-title">
+          Abdul Dev <span class="dot">•</span> <span class="sub">WhatsApp Ordering Bot Demo</span>
+        </div>
+      </div>
+
+      <div class="topbar-center">
+        <div class="demo-pill">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span>USD Demo • Zero Setup Required</span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button id="resetBtn" class="btn-reset" type="button" title="Reset chat and orders to initial state">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+            <path d="M3 3v5h5"/>
+          </svg>
+          Reset Demo
+        </button>
+        <a class="site-badge" href="https://abduldev.tech" target="_blank" rel="noopener noreferrer">abduldev.tech</a>
+      </div>
+    </header>
+
+    <!-- Main 2-Column Split Workspace -->
+    <main class="workspace">
+      <!-- LEFT COLUMN (~42%): WhatsApp Ordering Simulator -->
+      <section class="phone-stage" aria-label="WhatsApp Ordering Bot Chat">
+        <div class="wa-frame">
+          <!-- WhatsApp Chat Header -->
+          <div class="wa-header">
+            <div class="wa-contact">
+              <div class="wa-avatar" aria-hidden="true">
+                HG
+                <span class="online-ring"></span>
+              </div>
+              <div class="wa-meta">
+                <div class="wa-name">
+                  Harbor Grill • London
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="#58d5ad" aria-label="Verified business">
+                    <path d="M12 2l2.4 2.4 3.4-.3 1.1 3.2 2.9 1.8-.9 3.3.9 3.3-2.9 1.8-1.1 3.2-3.4-.3L12 22l-2.4-2.4-3.4.3-1.1-3.2-2.9-1.8.9-3.3-.9-3.3 2.9-1.8 1.1-3.2 3.4.3L12 2z"/>
+                    <path d="M9 12.2l2 2 4.2-4.4" stroke="#04342c" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                  </svg>
+                </div>
+                <div id="botStatusText" class="wa-status">Online • Automated ordering</div>
+              </div>
+            </div>
+            <div class="wa-header-badge">WhatsApp Bot</div>
+          </div>
+
+          <!-- Scrollable Chat Messages -->
+          <div id="chatMessages" class="wa-messages" role="log" aria-live="polite"></div>
+
+          <!-- Live Cart Summary Bar -->
+          <div id="cartBar" class="cart-bar hidden">
+            <div class="cart-summary">
+              <span class="cart-pill" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="9" cy="21" r="1"/>
+                  <circle cx="20" cy="21" r="1"/>
+                  <path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/>
+                </svg>
+              </span>
+              <span id="cartSummaryText">0 items • $0</span>
+            </div>
+            <button id="checkoutBtn" class="btn-checkout" type="button">
+              Checkout
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14"/>
+                <path d="M13 6l6 6-6 6"/>
+              </svg>
+            </button>
+          </div>
+
+          <!-- Chat Text Input -->
+          <form id="chatForm" class="wa-input-bar" autocomplete="off">
+            <input
+              id="chatInput"
+              class="wa-input"
+              type="text"
+              placeholder="Type 'hi', 'menu', or your name & address..."
+              aria-label="Message Harbor Grill bot"
+            />
+            <button class="wa-send-btn" type="submit" aria-label="Send message">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="22" y1="2" x2="11" y2="13"/>
+                <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+              </svg>
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN (~58%): Live Owner Orders Dashboard -->
+      <section class="dashboard" aria-label="Owner Orders Dashboard">
+        <!-- Toast Container -->
+        <div id="toastContainer" class="toast-container" aria-live="assertive"></div>
+
+        <!-- Dashboard Header -->
+        <div class="dash-header">
+          <div class="dash-title-wrap">
+            <div>
+              <h1 class="dash-title">Owner Orders Dashboard</h1>
+              <div class="dash-subtitle">Real-time order stream synced with Harbor Grill WhatsApp Bot</div>
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span id="newOrderBadge" class="new-alert-badge hidden">1 new</span>
+            <span class="live-badge"><span class="pulse"></span> Live Sync</span>
+          </div>
+        </div>
+
+        <!-- 3 Compact KPI Cards -->
+        <div class="kpi-grid">
+          <div id="kpiOrdersCard" class="kpi-card">
+            <div class="kpi-label">
+              <span>Today's Orders</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9FE1CB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/>
+                <line x1="3" y1="6" x2="21" y2="6"/>
+                <path d="M16 10a4 4 0 0 1-8 0"/>
+              </svg>
+            </div>
+            <div id="kpiOrders" class="kpi-value">3</div>
+            <div class="kpi-sub">WhatsApp bot orders</div>
+          </div>
+
+          <div id="kpiRevenueCard" class="kpi-card revenue">
+            <div class="kpi-label">
+              <span>Today's Revenue</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9FE1CB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="1" x2="12" y2="23"/>
+                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+              </svg>
+            </div>
+            <div id="kpiRevenue" class="kpi-value">$66</div>
+            <div class="kpi-sub">Total gross sales (USD)</div>
+          </div>
+
+          <div id="kpiPendingCard" class="kpi-card">
+            <div class="kpi-label">
+              <span>Pending Orders</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#f7c96a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"/>
+                <polyline points="12 6 12 12 16 14"/>
+              </svg>
+            </div>
+            <div id="kpiPending" class="kpi-value">2</div>
+            <div class="kpi-sub">New & preparing</div>
+          </div>
+        </div>
+
+        <!-- Incoming Orders Table -->
+        <div class="orders-section">
+          <div class="orders-toolbar">
+            <span class="orders-heading">Incoming Orders</span>
+            <span class="orders-hint">Click any status pill to cycle: New → Preparing → Delivered</span>
+          </div>
+
+          <div class="orders-table-wrap">
+            <table class="orders-table">
+              <thead>
+                <tr>
+                  <th class="col-id">Order ID</th>
+                  <th class="col-customer">Customer</th>
+                  <th class="col-items">Items</th>
+                  <th class="col-type">Type</th>
+                  <th class="col-total">Total</th>
+                  <th class="col-time">Time</th>
+                  <th class="col-status">Status</th>
+                </tr>
+              </thead>
+              <tbody id="ordersBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Compact Footer -->
+        <div class="dash-footer">
+          <div class="dash-footer-left">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#58d5ad" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+              <polyline points="22 4 12 14.01 9 11.01"/>
+            </svg>
+            <span>Simulated real-time webhook • No backend or API keys required</span>
+          </div>
+          <div>Built by <strong>Abdul Dev</strong> • $300 WhatsApp Bot Package</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* -------------------- Data -------------------- */
+      const MENU_ITEMS = [
+        {
+          id: "burger",
+          name: "Classic Smash Burger",
+          desc: "Double patty, aged cheddar, house sauce",
+          price: 12,
+          icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11a8 8 0 0 1 16 0H4z"/><line x1="3" y1="14" x2="21" y2="14"/><path d="M4 17h16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/></svg>`
+        },
+        {
+          id: "wrap",
+          name: "Crispy Chicken Wrap",
+          desc: "Crunchy fillet, slaw, smoky mayo",
+          price: 10,
+          icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19l11-14 3 3L8 22H5v-3z"/><path d="M9 11l4 4"/><path d="M12.5 7.5l4 4"/></svg>`
+        },
+        {
+          id: "fries",
+          name: "Loaded Fries",
+          desc: "Melted cheese, chives, garlic aioli",
+          price: 7,
+          icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11l1.5 10h9L18 11H6z"/><path d="M8 11V5"/><path d="M12 11V3"/><path d="M16 11V6"/></svg>`
+        },
+        {
+          id: "matcha",
+          name: "Iced Matcha Latte",
+          desc: "Ceremonial matcha, cold oat milk",
+          price: 5,
+          icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l-1.5 12h-9L6 8z"/><path d="M4 8h16"/><path d="M14 4l-2 4"/></svg>`
+        }
+      ];
+
+      const SEEDED_ORDERS = [
+        {
+          id: "#ORD-103",
+          customer: "Maya Al-Mansoor",
+          address: "22 Canary Wharf",
+          items: "1× Classic Smash Burger, 2× Iced Matcha Latte",
+          type: "Delivery",
+          total: 22,
+          time: "4 mins ago",
+          status: "New",
+          fresh: false
+        },
+        {
+          id: "#ORD-102",
+          customer: "Daniel Brooks",
+          address: "Counter pickup",
+          items: "2× Crispy Chicken Wrap, 1× Iced Matcha Latte",
+          type: "Pickup",
+          total: 25,
+          time: "11 mins ago",
+          status: "Preparing",
+          fresh: false
+        },
+        {
+          id: "#ORD-101",
+          customer: "Sarah Khan",
+          address: "8 Camden High St",
+          items: "1× Classic Smash Burger, 1× Loaded Fries",
+          type: "Delivery",
+          total: 19,
+          time: "18 mins ago",
+          status: "Delivered",
+          fresh: false
+        }
+      ];
+
+      const STATUS_CYCLE = ["New", "Preparing", "Delivered"];
+
+      /* -------------------- State -------------------- */
+      let state = createInitialState();
+      let pendingTimers = [];
+      let activeMenuRow = null;
+
+      function createInitialState() {
+        return {
+          orders: SEEDED_ORDERS.map(o => ({ ...o })),
+          nextOrderNumber: 104,
+          cart: {}, // itemId -> qty
+          stage: "welcome", // welcome | menu | awaiting_details | confirmed
+          orderType: "Delivery",
+          isTyping: false,
+          newArrivalsCount: 0,
+          highlightedOrderId: null
+        };
+      }
+
+      /* -------------------- DOM Refs -------------------- */
+      const chatMessagesEl = document.getElementById("chatMessages");
+      const botStatusTextEl = document.getElementById("botStatusText");
+      const cartBarEl = document.getElementById("cartBar");
+      const cartSummaryTextEl = document.getElementById("cartSummaryText");
+      const checkoutBtnEl = document.getElementById("checkoutBtn");
+      const chatFormEl = document.getElementById("chatForm");
+      const chatInputEl = document.getElementById("chatInput");
+      const ordersBodyEl = document.getElementById("ordersBody");
+      const kpiOrdersEl = document.getElementById("kpiOrders");
+      const kpiRevenueEl = document.getElementById("kpiRevenue");
+      const kpiPendingEl = document.getElementById("kpiPending");
+      const kpiOrdersCardEl = document.getElementById("kpiOrdersCard");
+      const kpiRevenueCardEl = document.getElementById("kpiRevenueCard");
+      const kpiPendingCardEl = document.getElementById("kpiPendingCard");
+      const newOrderBadgeEl = document.getElementById("newOrderBadge");
+      const toastContainerEl = document.getElementById("toastContainer");
+      const resetBtnEl = document.getElementById("resetBtn");
+
+      /* -------------------- Utilities -------------------- */
+      function formatTimeNow() {
+        const now = new Date();
+        return now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function clearTimers() {
+        pendingTimers.forEach(id => clearTimeout(id));
+        pendingTimers = [];
+      }
+
+      function schedule(fn, ms) {
+        const id = setTimeout(() => {
+          pendingTimers = pendingTimers.filter(t => t !== id);
+          fn();
+        }, ms);
+        pendingTimers.push(id);
+        return id;
+      }
+
+      function scrollChatToBottom() {
+        requestAnimationFrame(() => {
+          chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+        });
+      }
+
+      function doubleCheckSvg() {
+        return `<svg width="13" height="10" viewBox="0 0 16 11" fill="none" aria-hidden="true"><path d="M1 5.8L4.3 9 10.6 2" stroke="#9FE1CB" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.4 5.8L8.7 9 15 2" stroke="#9FE1CB" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      }
+
+      function getCartTotals() {
+        let count = 0;
+        let total = 0;
+        const lines = [];
+        MENU_ITEMS.forEach(item => {
+          const qty = state.cart[item.id] || 0;
+          if (qty > 0) {
+            count += qty;
+            total += qty * item.price;
+            lines.push({ item, qty, subtotal: qty * item.price });
+          }
+        });
+        return { count, total, lines };
+      }
+
+      function formatCartSummaryText(lines) {
+        return lines.map(l => `${l.qty}× ${l.item.name}`).join(", ");
+      }
+
+      function updateCartBar() {
+        const { count, total } = getCartTotals();
+        if (count > 0 && state.stage === "menu") {
+          cartSummaryTextEl.textContent = `${count} ${count === 1 ? "item" : "items"} • $${total}`;
+          cartBarEl.classList.remove("hidden");
+        } else {
+          cartBarEl.classList.add("hidden");
+        }
+      }
+
+      function setTyping(isTyping) {
+        state.isTyping = isTyping;
+        const existing = document.getElementById("typingIndicator");
+        if (isTyping) {
+          botStatusTextEl.textContent = "typing...";
+          botStatusTextEl.classList.add("is-typing");
+          if (!existing) {
+            const row = document.createElement("div");
+            row.id = "typingIndicator";
+            row.className = "msg-row bot";
+            row.innerHTML = `<div class="typing-bubble" aria-label="Bot is typing"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>`;
+            chatMessagesEl.appendChild(row);
+            scrollChatToBottom();
+          }
+        } else {
+          botStatusTextEl.textContent = "Online • Automated ordering";
+          botStatusTextEl.classList.remove("is-typing");
+          if (existing) existing.remove();
+        }
+      }
+
+      function appendUserMessage(htmlText) {
+        const row = document.createElement("div");
+        row.className = "msg-row user";
+        row.innerHTML = `
+          <div class="bubble">
+            <div>${htmlText}</div>
+            <div class="msg-meta">${formatTimeNow()} ${doubleCheckSvg()}</div>
+          </div>
+        `;
+        chatMessagesEl.appendChild(row);
+        scrollChatToBottom();
+      }
+
+      function appendBotMessage(innerHtml, options = {}) {
+        const row = document.createElement("div");
+        row.className = `msg-row bot${options.wide ? " wide" : ""}`;
+        row.innerHTML = `
+          <div class="bubble">
+            ${innerHtml}
+            <div class="msg-meta">${formatTimeNow()}</div>
+          </div>
+        `;
+        chatMessagesEl.appendChild(row);
+        scrollChatToBottom();
+        return row;
+      }
+
+      /* -------------------- Bot Flow -------------------- */
+      function renderWelcome() {
+        const dateChip = document.createElement("div");
+        dateChip.className = "date-chip";
+        dateChip.textContent = "Today";
+        chatMessagesEl.appendChild(dateChip);
+
+        const row = appendBotMessage(`
+          <div>
+            Welcome to <strong>Harbor Grill • London</strong>!<br/>
+            Order fresh food right here on WhatsApp in seconds — no app downloads needed.
+          </div>
+          <div class="quick-actions">
+            <button type="button" class="quick-btn primary" data-action="view-menu">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
+                <circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>
+              </svg>
+              View Menu
+            </button>
+          </div>
+        `);
+
+        row.querySelector('[data-action="view-menu"]').addEventListener("click", (e) => {
+          e.currentTarget.disabled = true;
+          handleViewMenu("View Menu");
+        });
+      }
+
+      function handleViewMenu(userLabel) {
+        if (state.isTyping) return;
+        appendUserMessage(escapeHtml(userLabel));
+        state.stage = "menu";
+        updateCartBar();
+        setTyping(true);
+
+        schedule(() => {
+          setTyping(false);
+          const cardsHtml = MENU_ITEMS.map(item => {
+            const qty = state.cart[item.id] || 0;
+            return `
+              <div class="menu-card" data-item-id="${item.id}">
+                <div class="menu-icon" aria-hidden="true">${item.icon}</div>
+                <div class="menu-info">
+                  <div class="menu-name">${escapeHtml(item.name)}</div>
+                  <div class="menu-price">
+                    <span>$${item.price}</span>
+                    <span class="menu-desc">• ${escapeHtml(item.desc)}</span>
+                  </div>
+                </div>
+                <div class="menu-actions">
+                  <span class="qty-badge" data-qty-badge="${item.id}" style="${qty > 0 ? "" : "display:none;"}">${qty}</span>
+                  <button type="button" class="btn-add ${qty > 0 ? "in-cart" : ""}" data-add-item="${item.id}">+ Add</button>
+                </div>
+              </div>
+            `;
+          }).join("");
+
+          const row = appendBotMessage(`
+            <div><strong>Today's Menu</strong> <span style="color:#98b3aa;font-size:11.5px;">(USD $)</span></div>
+            <div class="menu-grid">${cardsHtml}</div>
+          `, { wide: true });
+          activeMenuRow = row;
+
+          row.querySelectorAll("[data-add-item]").forEach(btn => {
+            btn.addEventListener("click", () => {
+              const id = btn.getAttribute("data-add-item");
+              addItemToCart(id, row);
+            });
+          });
+        }, 420);
+      }
+
+      function addItemToCart(itemId) {
+        if (state.stage !== "menu") return;
+        state.cart[itemId] = (state.cart[itemId] || 0) + 1;
+        updateMenuBadges();
+        updateCartBar();
+      }
+
+      function updateMenuBadges() {
+        if (!activeMenuRow) return;
+        MENU_ITEMS.forEach(item => {
+          const qty = state.cart[item.id] || 0;
+          activeMenuRow.querySelectorAll(`[data-qty-badge="${item.id}"]`).forEach(badge => {
+            badge.textContent = qty;
+            badge.style.display = qty > 0 ? "inline-flex" : "none";
+          });
+          activeMenuRow.querySelectorAll(`[data-add-item="${item.id}"]`).forEach(btn => {
+            btn.classList.toggle("in-cart", qty > 0);
+          });
+        });
+      }
+
+      function handleCheckout() {
+        const { count, total, lines } = getCartTotals();
+        if (count === 0 || state.isTyping) return;
+
+        // Lock add buttons on older menu cards visually when checking out
+        document.querySelectorAll("[data-add-item]").forEach(btn => { btn.disabled = true; btn.style.opacity = "0.5"; btn.style.cursor = "default"; });
+        state.stage = "awaiting_details";
+        updateCartBar();
+
+        const summaryText = lines.map(l => `${l.qty}× ${l.item.name} ($${l.subtotal})`).join("<br/>");
+        appendUserMessage(`Checkout • ${count} ${count === 1 ? "item" : "items"} ($${total})<div style="font-size:11.5px;opacity:0.86;margin-top:4px;">${summaryText}</div>`);
+
+        setTyping(true);
+        schedule(() => {
+          setTyping(false);
+          const row = appendBotMessage(`
+            <div>Great choice! Total is <strong>$${total}</strong>. Choose how you'd like to receive your order:</div>
+            <div class="quick-actions" data-type-group="active">
+              <button type="button" class="quick-btn ${state.orderType === "Delivery" ? "selected" : ""}" data-order-type="Delivery">Delivery</button>
+              <button type="button" class="quick-btn ${state.orderType === "Pickup" ? "selected" : ""}" data-order-type="Pickup">Pickup</button>
+            </div>
+            <div style="margin-top:9px;color:#cde4dc;">Now reply with your <strong>name & address</strong> (or tap below for 1-click demo):</div>
+            <div class="quick-actions">
+              <button type="button" class="quick-btn demo-pill-btn" data-action="demo-customer">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+                </svg>
+                Use demo customer (Oliver Smith, 14 Baker St)
+              </button>
+            </div>
+          `, { wide: true });
+
+          const typeBtns = row.querySelectorAll("[data-order-type]");
+          typeBtns.forEach(btn => {
+            btn.addEventListener("click", () => {
+              if (state.stage !== "awaiting_details") return;
+              state.orderType = btn.getAttribute("data-order-type");
+              typeBtns.forEach(b => b.classList.toggle("selected", b === btn));
+            });
+          });
+
+          const demoBtn = row.querySelector('[data-action="demo-customer"]');
+          demoBtn.addEventListener("click", () => {
+            if (state.stage !== "awaiting_details" || state.isTyping) return;
+            demoBtn.disabled = true;
+            typeBtns.forEach(b => { b.disabled = true; });
+            handleSubmitCustomerDetails("Oliver Smith, 14 Baker St");
+          });
+        }, 500);
+      }
+
+      function parseCustomerInput(raw) {
+        const cleaned = raw.trim();
+        const parts = cleaned.split(",").map(s => s.trim()).filter(Boolean);
+        if (parts.length >= 2) {
+          return {
+            name: parts[0],
+            address: parts.slice(1).join(", ")
+          };
+        }
+        return {
+          name: cleaned,
+          address: state.orderType === "Pickup" ? "Counter pickup" : "Address on file"
+        };
+      }
+
+      function handleSubmitCustomerDetails(rawText) {
+        if (state.isTyping) return;
+        const { count, total, lines } = getCartTotals();
+        if (count === 0) return;
+
+        const parsed = parseCustomerInput(rawText);
+        const displayAddress = state.orderType === "Pickup" && rawText.includes(",")
+          ? "Counter pickup"
+          : parsed.address;
+        const orderId = `#ORD-${state.nextOrderNumber}`;
+        const itemsSummary = formatCartSummaryText(lines);
+        const orderType = state.orderType;
+
+        appendUserMessage(`${escapeHtml(rawText)} <span style="opacity:0.75;font-size:11px;">(${escapeHtml(orderType)})</span>`);
+        state.stage = "confirmed";
+        setTyping(true);
+
+        schedule(() => {
+          setTyping(false);
+
+          const confirmRow = appendBotMessage(`
+            <div>Order confirmed! <strong>${orderId}</strong></div>
+            <div class="confirm-card">
+              <div class="confirm-head">
+                <span class="confirm-title">
+                  <span class="confirm-check" aria-hidden="true">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  </span>
+                  Sent to Kitchen
+                </span>
+                <span style="font-size:11px;font-weight:700;color:#9FE1CB;">${orderId}</span>
+              </div>
+              <div class="confirm-row"><span>Customer</span><strong>${escapeHtml(parsed.name)}</strong></div>
+              <div class="confirm-row"><span>Items</span><strong>${escapeHtml(itemsSummary)}</strong></div>
+              <div class="confirm-row"><span>Type</span><strong>${escapeHtml(orderType)}</strong></div>
+              <div class="confirm-row"><span>Est. Time</span><strong>25–30 mins</strong></div>
+              <div class="confirm-row total"><span>Total Paid</span><strong>$${total}</strong></div>
+            </div>
+            <div class="quick-actions" style="margin-top:9px;">
+              <button type="button" class="quick-btn" data-action="new-order">Order Again</button>
+            </div>
+          `, { wide: true });
+
+          confirmRow.querySelector('[data-action="new-order"]').addEventListener("click", (e) => {
+            e.currentTarget.disabled = true;
+            state.cart = {};
+            state.orderType = "Delivery";
+            handleViewMenu("View Menu");
+          });
+
+          // EXACT MOMENT: push live order onto Right Dashboard
+          const newOrder = {
+            id: orderId,
+            customer: parsed.name,
+            address: displayAddress,
+            items: itemsSummary,
+            type: orderType,
+            total,
+            time: "Just now",
+            status: "New",
+            fresh: true
+          };
+
+          state.nextOrderNumber += 1;
+          state.cart = {};
+          state.orders.unshift(newOrder);
+          state.highlightedOrderId = orderId;
+          state.newArrivalsCount += 1;
+
+          renderDashboard({ pulseKpis: true });
+          showToast(`New WhatsApp Order ${orderId} received!`);
+        }, 520);
+      }
+
+      /* -------------------- Dashboard Rendering -------------------- */
+      function computeKpis() {
+        const totalOrders = state.orders.length;
+        const totalRevenue = state.orders.reduce((sum, o) => sum + o.total, 0);
+        const pendingOrders = state.orders.filter(o => o.status !== "Delivered").length;
+        return { totalOrders, totalRevenue, pendingOrders };
+      }
+
+      function renderDashboard(options = {}) {
+        const { totalOrders, totalRevenue, pendingOrders } = computeKpis();
+        kpiOrdersEl.textContent = String(totalOrders);
+        kpiRevenueEl.textContent = `$${totalRevenue}`;
+        kpiPendingEl.textContent = String(pendingOrders);
+
+        if (state.newArrivalsCount > 0) {
+          newOrderBadgeEl.textContent = `${state.newArrivalsCount} new`;
+          newOrderBadgeEl.classList.remove("hidden");
+        } else {
+          newOrderBadgeEl.classList.add("hidden");
+        }
+
+        if (options.pulseKpis) {
+          [kpiOrdersCardEl, kpiRevenueCardEl, kpiPendingCardEl].forEach(card => {
+            card.classList.remove("bump");
+            void card.offsetWidth;
+            card.classList.add("bump");
+            schedule(() => card.classList.remove("bump"), 650);
+          });
+        }
+
+        ordersBodyEl.innerHTML = state.orders.map(order => {
+          const isHighlighted = order.id === state.highlightedOrderId;
+          return `
+            <tr class="${isHighlighted ? "row-highlight" : ""}" data-order-row="${escapeHtml(order.id)}">
+              <td class="col-id"><span class="order-id">${escapeHtml(order.id)}</span></td>
+              <td class="col-customer">
+                <div class="customer-name">${escapeHtml(order.customer)}</div>
+                <div class="customer-sub">${escapeHtml(order.address)}</div>
+              </td>
+              <td class="col-items"><div class="items-text">${escapeHtml(order.items)}</div></td>
+              <td class="col-type"><span class="type-pill">${escapeHtml(order.type)}</span></td>
+              <td class="col-total"><span class="order-total">$${order.total}</span></td>
+              <td class="col-time"><span class="order-time ${order.fresh ? "fresh" : ""}">${escapeHtml(order.time)}</span></td>
+              <td class="col-status">
+                <button
+                  type="button"
+                  class="status-pill status-${escapeHtml(order.status)}"
+                  data-cycle-status="${escapeHtml(order.id)}"
+                  title="Click to update order status"
+                >${escapeHtml(order.status)}</button>
+              </td>
+            </tr>
+          `;
+        }).join("");
+
+        ordersBodyEl.querySelectorAll("[data-cycle-status]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const orderId = btn.getAttribute("data-cycle-status");
+            cycleOrderStatus(orderId);
+          });
+        });
+      }
+
+      function cycleOrderStatus(orderId) {
+        const order = state.orders.find(o => o.id === orderId);
+        if (!order) return;
+        const currentIndex = STATUS_CYCLE.indexOf(order.status);
+        const nextIndex = (currentIndex + 1) % STATUS_CYCLE.length;
+        order.status = STATUS_CYCLE[nextIndex];
+        renderDashboard({ pulseKpis: false });
+        // Subtle bump on Pending KPI only
+        kpiPendingCardEl.classList.remove("bump");
+        void kpiPendingCardEl.offsetWidth;
+        kpiPendingCardEl.classList.add("bump");
+        schedule(() => kpiPendingCardEl.classList.remove("bump"), 450);
+      }
+
+      function showToast(message) {
+        const toast = document.createElement("div");
+        toast.className = "toast";
+        toast.innerHTML = `
+          <span class="toast-icon" aria-hidden="true">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          </span>
+          <span>${escapeHtml(message)}</span>
+        `;
+        toastContainerEl.appendChild(toast);
+
+        const dismiss = () => {
+          if (toast.classList.contains("leaving")) return;
+          toast.classList.add("leaving");
+          schedule(() => toast.remove(), 240);
+        };
+
+        toast.addEventListener("click", dismiss);
+        schedule(dismiss, 4500);
+      }
+
+      /* -------------------- Input & Events -------------------- */
+      chatFormEl.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const text = chatInputEl.value.trim();
+        if (!text || state.isTyping) return;
+        chatInputEl.value = "";
+
+        const lower = text.toLowerCase();
+        if (lower === "hi" || lower === "hello" || lower === "menu" || lower === "view menu") {
+          handleViewMenu(text);
+          return;
+        }
+
+        if (state.stage === "awaiting_details") {
+          handleSubmitCustomerDetails(text);
+          return;
+        }
+
+        if (state.stage === "menu" && lower === "checkout") {
+          const { count } = getCartTotals();
+          if (count > 0) {
+            handleCheckout();
+            return;
+          }
+        }
+
+        // Helpful fallback response
+        appendUserMessage(escapeHtml(text));
+        setTyping(true);
+        schedule(() => {
+          setTyping(false);
+          const row = appendBotMessage(`
+            <div>Tap <strong>View Menu</strong> below to browse today's dishes and place an order in seconds.</div>
+            <div class="quick-actions">
+              <button type="button" class="quick-btn primary" data-action="fallback-menu">View Menu</button>
+            </div>
+          `);
+          row.querySelector('[data-action="fallback-menu"]').addEventListener("click", (ev) => {
+            ev.currentTarget.disabled = true;
+            handleViewMenu("View Menu");
+          });
+        }, 420);
+      });
+
+      checkoutBtnEl.addEventListener("click", handleCheckout);
+      resetBtnEl.addEventListener("click", resetDemo);
+
+      function resetDemo() {
+        clearTimers();
+        state = createInitialState();
+        activeMenuRow = null;
+        chatMessagesEl.innerHTML = "";
+        toastContainerEl.innerHTML = "";
+        chatInputEl.value = "";
+        setTyping(false);
+        updateCartBar();
+        renderWelcome();
+        renderDashboard({ pulseKpis: false });
+      }
+
+      /* -------------------- Boot -------------------- */
+      renderWelcome();
+      renderDashboard({ pulseKpis: false });
+    })();
+  </script>
+</body>
+</html>
