@@ -4,6 +4,7 @@ import makeWASocket, {
   fetchLatestBaileysVersion,
   generateWAMessageFromContent,
   initAuthCreds,
+  jidNormalizedUser,
   proto
 } from "@itsukichan/baileys";
 import pino from "pino";
@@ -12,7 +13,7 @@ import { config } from "./config.js";
 import { getAuthEntry, setAuthEntry, deleteAuthEntry, clearAuthState } from "./db.js";
 import { handleIncomingWhatsAppMessage } from "./bot.js";
 
-const logger = pino({ level: "warn" });
+const logger = pino({ level: "error" });
 
 let sock = null;
 let reconnectTimer = null;
@@ -220,10 +221,6 @@ function buildBizInteractiveNodes(flowName = "mixed") {
 async function sendInteractivePayload(targetJid, { header, body, footer, buttons }) {
   if (!sock) throw new Error("WhatsApp socket is not connected");
 
-  const hasSingleSelect = buttons.some(b => b.name === "single_select");
-  const hasQuickReply = buttons.some(b => b.name === "quick_reply");
-  const flowName = hasSingleSelect && !hasQuickReply ? "single_select" : "mixed";
-
   const interactiveMsg = proto.Message.InteractiveMessage.create({
     header: header
       ? proto.Message.InteractiveMessage.Header.create({
@@ -244,6 +241,7 @@ async function sendInteractivePayload(targetJid, { header, body, footer, buttons
         name: b.name,
         buttonParamsJson: b.buttonParamsJson
       })),
+      messageParamsJson: "",
       messageVersion: 1
     })
   });
@@ -261,14 +259,15 @@ async function sendInteractivePayload(targetJid, { header, body, footer, buttons
   });
 
   const waMsg = generateWAMessageFromContent(targetJid, messageContent, {
-    userJid: sock.user?.id
+    userJid: jidNormalizedUser(sock.user?.id || "")
   });
 
   await sock.relayMessage(targetJid, waMsg.message, {
     messageId: waMsg.key.id,
-    additionalNodes: buildBizInteractiveNodes(flowName)
+    additionalNodes: buildBizInteractiveNodes("mixed")
   });
 
+  console.log(`[WhatsApp] Sent interactive (${buttons.map(b => b.name).join(", ")}) -> ${targetJid}`);
   return waMsg;
 }
 
@@ -304,6 +303,8 @@ export async function startWhatsApp({ onStatus, onOrderCreated } = {}) {
       logger,
       printQRInTerminal: false,
       markOnlineOnConnect: false,
+      syncFullHistory: false,
+      shouldSyncHistoryMessage: () => false,
       browser: ["Abdul Dev Ordering Bot", "Chrome", "1.0.0"]
     });
 
@@ -371,6 +372,8 @@ export async function startWhatsApp({ onStatus, onOrderCreated } = {}) {
 
           const { text, actionId } = extractIncoming(msg);
           if (!text && !actionId) continue;
+
+          console.log(`[WhatsApp] Incoming from ${jid}: ${actionId ? `btn=${actionId}` : text.slice(0, 60)}`);
 
           // Non-blocking blue ticks & typing indicator so reply starts immediately
           sock.readMessages([msg.key]).catch(() => {});
