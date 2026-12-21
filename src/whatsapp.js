@@ -2,7 +2,9 @@ import makeWASocket, {
   BufferJSON,
   DisconnectReason,
   fetchLatestBaileysVersion,
-  initAuthCreds
+  generateWAMessageFromContent,
+  initAuthCreds,
+  proto
 } from "@itsukichan/baileys";
 import pino from "pino";
 import QRCode from "qrcode";
@@ -162,6 +164,82 @@ function extractIncoming(msg) {
   return { text: String(text).trim(), actionId: null };
 }
 
+function buildBizInteractiveNodes(flowName = "mixed") {
+  return [
+    {
+      tag: "biz",
+      attrs: {},
+      content: [
+        {
+          tag: "interactive",
+          attrs: { type: "native_flow", v: "1" },
+          content: [
+            {
+              tag: "native_flow",
+              attrs: { v: "9", name: flowName }
+            }
+          ]
+        }
+      ]
+    }
+  ];
+}
+
+async function sendInteractivePayload(targetJid, { header, body, footer, buttons }) {
+  if (!sock) throw new Error("WhatsApp socket is not connected");
+
+  const hasSingleSelect = buttons.some(b => b.name === "single_select");
+  const hasQuickReply = buttons.some(b => b.name === "quick_reply");
+  const flowName = hasSingleSelect && !hasQuickReply ? "single_select" : "mixed";
+
+  const interactiveMsg = proto.Message.InteractiveMessage.create({
+    header: header
+      ? proto.Message.InteractiveMessage.Header.create({
+          title: header,
+          hasMediaAttachment: false
+        })
+      : undefined,
+    body: proto.Message.InteractiveMessage.Body.create({
+      text: body
+    }),
+    footer: footer
+      ? proto.Message.InteractiveMessage.Footer.create({
+          text: footer
+        })
+      : undefined,
+    nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.create({
+      buttons: buttons.map(b => ({
+        name: b.name,
+        buttonParamsJson: b.buttonParamsJson
+      })),
+      messageVersion: 1
+    })
+  });
+
+  const messageContent = proto.Message.fromObject({
+    viewOnceMessage: {
+      message: {
+        messageContextInfo: {
+          deviceListMetadata: {},
+          deviceListMetadataVersion: 2
+        },
+        interactiveMessage: interactiveMsg
+      }
+    }
+  });
+
+  const waMsg = generateWAMessageFromContent(targetJid, messageContent, {
+    userJid: sock.user?.id
+  });
+
+  await sock.relayMessage(targetJid, waMsg.message, {
+    messageId: waMsg.key.id,
+    additionalNodes: buildBizInteractiveNodes(flowName)
+  });
+
+  return waMsg;
+}
+
 export async function startWhatsApp({ onStatus, onOrderCreated } = {}) {
   if (onStatus) listeners.onStatus = onStatus;
   if (onOrderCreated) listeners.onOrderCreated = onOrderCreated;
@@ -271,6 +349,7 @@ export async function startWhatsApp({ onStatus, onOrderCreated } = {}) {
             actionId,
             pushName: msg.pushName || "",
             sendMessage: (targetJid, content) => sock.sendMessage(targetJid, content),
+            sendInteractive: (targetJid, payload) => sendInteractivePayload(targetJid, payload),
             onOrderCreated: async (order) => {
               await listeners.onOrderCreated(order);
 
