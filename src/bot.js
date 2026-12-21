@@ -217,7 +217,7 @@ async function sendConfirmPrompt(sendMessage, sendInteractive, jid, session, car
   const details = [
     `*Customer:* ${session.customerName}`,
     `*Type:* ${session.orderType}`,
-    session.orderType === "Delivery" ? `*Address:* ${session.address}` : `*Pickup:* ${config.businessName}`,
+    `*Address:* ${session.address}`,
     `\n${formatCartText(cartSummary)}`
   ].join("\n");
 
@@ -227,25 +227,39 @@ async function sendConfirmPrompt(sendMessage, sendInteractive, jid, session, car
     footer: `Est. time: ${config.estimatedTime}`,
     buttons: [
       { id: "action_confirm_order", text: "Confirm Order" },
-      { id: "action_view_menu", text: "Edit Items" },
+      { id: "action_edit_details", text: "Edit Details" },
       { id: "action_cancel", text: "Cancel" }
     ]
   });
 }
 
-function parseNameAndAddress(text, orderType) {
-  const cleaned = text.trim();
+function parseNameAndAddress(text) {
+  const cleaned = String(text || "").trim();
+  if (!cleaned) return { name: "", address: "" };
+  // Support comma OR newline separation: "Abdul, 14 Baker St" or "Abdul\n14 Baker St"
+  const byLine = cleaned.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  if (byLine.length >= 2) {
+    return { name: byLine[0], address: byLine.slice(1).join(", ") };
+  }
   if (cleaned.includes(",")) {
     const parts = cleaned.split(",").map(s => s.trim()).filter(Boolean);
-    return {
-      name: parts[0] || "",
-      address: parts.slice(1).join(", ")
-    };
-  }
-  if (orderType === "Pickup") {
-    return { name: cleaned, address: "Counter pickup" };
+    if (parts.length >= 2) {
+      return { name: parts[0], address: parts.slice(1).join(", ") };
+    }
   }
   return { name: "", address: "" };
+}
+
+function detailsPromptText(session) {
+  const isDelivery = session.orderType === "Delivery";
+  if (!session.customerName) {
+    return isDelivery
+      ? "Great! Please send your *Name* and *Delivery Address* (example: _Abdul, 14 Baker St_).\nYou can also send just your *Name* first."
+      : "Perfect! Please send your *Name* and *Address* (example: _Abdul, 14 Baker St_).\nYou can also send just your *Name* first.";
+  }
+  return isDelivery
+    ? `Thanks *${session.customerName}*! Now please send your *Delivery Address* (example: _14 Baker St_).`
+    : `Thanks *${session.customerName}*! Now please send your *Address* (example: _14 Baker St_).`;
 }
 
 /* -------------------- Main Incoming Handler -------------------- */
@@ -282,7 +296,7 @@ export async function handleIncomingWhatsAppMessage({
     const order = await createOrder({
       customerName: session.customerName || pushName || "WhatsApp Customer",
       customerJid: jid,
-      address: session.orderType === "Pickup" ? "Counter pickup" : (session.address || "Address provided on chat"),
+      address: session.address || (session.orderType === "Pickup" ? "Counter pickup" : "Address provided on chat"),
       items: cartSummary.items,
       orderType: session.orderType || "Delivery",
       total: cartSummary.total,
@@ -376,14 +390,22 @@ export async function handleIncomingWhatsAppMessage({
 
     if (actionId === "type_delivery" || actionId === "type_pickup") {
       session.orderType = actionId === "type_delivery" ? "Delivery" : "Pickup";
-      if (actionId === "type_pickup") {
-        session.address = "Counter pickup";
-      }
+      session.customerName = "";
+      session.address = "";
       session.stage = "awaiting_details";
       persistSessionAsync(jid, session);
-      const prompt = session.orderType === "Delivery"
-        ? "Great! Please reply with your *Name, Delivery Address* (example: _Oliver Smith, 14 Baker St_)."
-        : `Perfect! Please reply with your *Name* for counter pickup (example: _${pushName || "Oliver Smith"}_).`;
+      const prompt = detailsPromptText(session);
+      await sendMessage(jid, { text: prompt });
+      logMessageAsync(jid, "assistant", prompt);
+      return;
+    }
+
+    if (actionId === "action_edit_details") {
+      session.customerName = "";
+      session.address = "";
+      session.stage = "awaiting_details";
+      persistSessionAsync(jid, session);
+      const prompt = detailsPromptText(session);
       await sendMessage(jid, { text: prompt });
       logMessageAsync(jid, "assistant", prompt);
       return;
@@ -398,6 +420,7 @@ export async function handleIncomingWhatsAppMessage({
   /* ---- 2. Quick keyword shortcuts (instant, bypasses OpenAI) ---- */
   const lower = (text || "").trim().toLowerCase();
   if (["hi", "hello", "hey", "start", "salam", "assalam o alaikum", "aoa"].includes(lower)) {
+    session = defaultSession();
     persistSessionAsync(jid, session);
     await sendWelcome(sendMessage, sendInteractive, jid, pushName);
     logMessageAsync(jid, "assistant", "Sent welcome message with View Menu button.");
@@ -424,17 +447,73 @@ export async function handleIncomingWhatsAppMessage({
     return;
   }
 
-  /* ---- 3. Direct name/address capture during awaiting_details ---- */
-  if (session.stage === "awaiting_details" && !lower.includes("menu") && !lower.includes("add")) {
-    const parsed = parseNameAndAddress(text, session.orderType);
-    if (parsed.name && (session.orderType === "Pickup" || parsed.address)) {
+  /* ---- 2b. Deterministic checkout stage handlers (ZERO loops!) ---- */
+  if (session.stage === "awaiting_type") {
+    if (lower === "delivery" || lower === "pickup" || lower === "pick up") {
+      session.orderType = lower === "delivery" ? "Delivery" : "Pickup";
+      session.customerName = "";
+      session.address = "";
+      session.stage = "awaiting_details";
+      persistSessionAsync(jid, session);
+      const prompt = detailsPromptText(session);
+      await sendMessage(jid, { text: prompt });
+      logMessageAsync(jid, "assistant", prompt);
+      return;
+    }
+    await sendOrderTypePrompt(sendMessage, sendInteractive, jid, computeCart(session.cart, menuItems));
+    return;
+  }
+
+  if (session.stage === "awaiting_details") {
+    const cleaned = (text || "").trim();
+    const parsed = parseNameAndAddress(cleaned);
+
+    if (parsed.name && parsed.address) {
       session.customerName = parsed.name;
-      session.address = session.orderType === "Pickup" ? "Counter pickup" : parsed.address;
+      session.address = parsed.address;
       session.stage = "awaiting_confirm";
       persistSessionAsync(jid, session);
       await sendConfirmPrompt(sendMessage, sendInteractive, jid, session, computeCart(session.cart, menuItems));
+      logMessageAsync(jid, "assistant", "Sent order confirmation prompt.");
       return;
     }
+
+    // Only one value provided: save Name first, then ask for Address (never loop to Checkout/Menu!)
+    if (!session.customerName) {
+      session.customerName = cleaned;
+      persistSessionAsync(jid, session);
+      const askAddr = detailsPromptText(session);
+      await sendMessage(jid, { text: askAddr });
+      logMessageAsync(jid, "assistant", askAddr);
+      return;
+    }
+
+    // Name already saved, so this message is the Address -> proceed straight to Confirm Order!
+    session.address = cleaned;
+    session.stage = "awaiting_confirm";
+    persistSessionAsync(jid, session);
+    await sendConfirmPrompt(sendMessage, sendInteractive, jid, session, computeCart(session.cart, menuItems));
+    logMessageAsync(jid, "assistant", "Sent order confirmation prompt.");
+    return;
+  }
+
+  if (session.stage === "awaiting_confirm") {
+    if (["confirm", "confirm order", "yes", "ok", "done", "place order", "haan", "han", "g"].includes(lower)) {
+      await finalizeOrder();
+      return;
+    }
+    if (["edit", "edit details", "change", "no"].includes(lower)) {
+      session.customerName = "";
+      session.address = "";
+      session.stage = "awaiting_details";
+      persistSessionAsync(jid, session);
+      const prompt = detailsPromptText(session);
+      await sendMessage(jid, { text: prompt });
+      logMessageAsync(jid, "assistant", prompt);
+      return;
+    }
+    await sendConfirmPrompt(sendMessage, sendInteractive, jid, session, computeCart(session.cart, menuItems));
+    return;
   }
 
   /* ---- 4. OpenAI Natural Language Processing (cached history, low latency) ---- */
