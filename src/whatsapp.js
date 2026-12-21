@@ -246,16 +246,14 @@ async function sendInteractivePayload(targetJid, { header, body, footer, buttons
     })
   });
 
+  // Send interactiveMessage directly (no viewOnceMessage wrapper) so it renders
+  // reliably on BOTH mobile apps AND WhatsApp Web / Desktop on laptop.
   const messageContent = proto.Message.fromObject({
-    viewOnceMessage: {
-      message: {
-        messageContextInfo: {
-          deviceListMetadata: {},
-          deviceListMetadataVersion: 2
-        },
-        interactiveMessage: interactiveMsg
-      }
-    }
+    messageContextInfo: {
+      deviceListMetadata: {},
+      deviceListMetadataVersion: 2
+    },
+    interactiveMessage: interactiveMsg
   });
 
   const waMsg = generateWAMessageFromContent(targetJid, messageContent, {

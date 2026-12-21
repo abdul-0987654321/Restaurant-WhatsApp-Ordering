@@ -140,18 +140,20 @@ async function sendInteractiveButtons(sendMessage, sendInteractive, jid, { heade
 }
 
 async function sendMenuList(sendMessage, sendInteractive, jid, menuItems, introText) {
+  const numberedMenu = menuItems
+    .map((m, i) => `*${i + 1}.* ${m.name} — *${money(m.price)}*\n    _${m.description || ""}_`)
+    .join("\n");
+  const fullBody = `${introText}\n\n${numberedMenu}\n\n_On phone: tap *Browse Menu* below. On laptop/web: reply a number (e.g. *1* or *1, 3*)._`;
+
   if (!config.waInteractiveMode || typeof sendInteractive !== "function") {
-    const lines = menuItems.map((m, i) => `${i + 1}. *${m.name}* — ${money(m.price)}\n   _${m.description || ""}_`);
-    return sendMessage(jid, {
-      text: `${introText}\n\n${lines.join("\n")}\n\nReply with item names or numbers (e.g. "2 Smash Burgers and 1 Fries").`
-    });
+    return sendMessage(jid, { text: fullBody });
   }
 
   try {
     return await sendInteractive(jid, {
       header: `${config.businessName} Menu`,
-      body: introText,
-      footer: `Prices in ${config.currency} • Or type your order directly`,
+      body: fullBody,
+      footer: `Prices in ${config.currency} • Reply 0 for Cart`,
       buttons: [
         {
           name: "single_select",
@@ -164,10 +166,7 @@ async function sendMenuList(sendMessage, sendInteractive, jid, menuItems, introT
     });
   } catch (err) {
     console.warn("[Bot] menu list relayMessage failed, falling back to text:", err?.message || err);
-    const lines = menuItems.map((m, i) => `${i + 1}. *${m.name}* — ${money(m.price)}`);
-    return sendMessage(jid, {
-      text: `${introText}\n\n${lines.join("\n")}\n\nReply with the item names you'd like to add.`
-    });
+    return sendMessage(jid, { text: fullBody });
   }
 }
 
@@ -175,7 +174,7 @@ async function sendWelcome(sendMessage, sendInteractive, jid, pushName) {
   const greet = pushName ? `Hi ${pushName}!` : "Hi there!";
   return sendInteractiveButtons(sendMessage, sendInteractive, jid, {
     header: config.businessName,
-    body: `${greet} Welcome to *${config.businessName}*.\nOrder fresh food right here on WhatsApp in seconds — just tap *View Menu* or type what you're craving!`,
+    body: `${greet} Welcome to *${config.businessName}*.\nOrder fresh food right here on WhatsApp in seconds!\n\n*1.* View Menu\n*2.* View Cart`,
     buttons: [
       { id: "action_view_menu", text: "View Menu" },
       { id: "action_view_cart", text: "View Cart" }
@@ -186,13 +185,13 @@ async function sendWelcome(sendMessage, sendInteractive, jid, pushName) {
 async function sendCartSummary(sendMessage, sendInteractive, jid, cartSummary) {
   if (cartSummary.items.length === 0) {
     return sendInteractiveButtons(sendMessage, sendInteractive, jid, {
-      body: "Your cart is empty right now. Tap *View Menu* to browse our dishes!",
+      body: "Your cart is empty right now.\n\n*1.* View Menu",
       buttons: [{ id: "action_view_menu", text: "View Menu" }]
     });
   }
   return sendInteractiveButtons(sendMessage, sendInteractive, jid, {
     header: "Your Cart",
-    body: formatCartText(cartSummary),
+    body: `${formatCartText(cartSummary)}\n\n*1.* Checkout  •  *2.* Add More  •  *3.* Clear Cart`,
     buttons: [
       { id: "action_checkout", text: "Checkout" },
       { id: "action_view_menu", text: "Add More" },
@@ -204,7 +203,7 @@ async function sendCartSummary(sendMessage, sendInteractive, jid, cartSummary) {
 async function sendOrderTypePrompt(sendMessage, sendInteractive, jid, cartSummary) {
   return sendInteractiveButtons(sendMessage, sendInteractive, jid, {
     header: "Delivery or Pickup?",
-    body: `Your total is *${money(cartSummary.total)}* (${cartSummary.count} ${cartSummary.count === 1 ? "item" : "items"}).\nHow would you like to receive your order?`,
+    body: `Your total is *${money(cartSummary.total)}* (${cartSummary.count} ${cartSummary.count === 1 ? "item" : "items"}).\nHow would you like to receive your order?\n\n*1.* Delivery\n*2.* Pickup`,
     buttons: [
       { id: "type_delivery", text: "Delivery" },
       { id: "type_pickup", text: "Pickup" },
@@ -218,7 +217,8 @@ async function sendConfirmPrompt(sendMessage, sendInteractive, jid, session, car
     `*Customer:* ${session.customerName}`,
     `*Type:* ${session.orderType}`,
     `*Address:* ${session.address}`,
-    `\n${formatCartText(cartSummary)}`
+    `\n${formatCartText(cartSummary)}`,
+    `\n*1.* Confirm Order  •  *2.* Edit Details  •  *3.* Cancel`
   ].join("\n");
 
   return sendInteractiveButtons(sendMessage, sendInteractive, jid, {
@@ -348,7 +348,7 @@ export async function handleIncomingWhatsAppMessage({
         const cartSummary = computeCart(session.cart, menuItems);
         await sendInteractiveButtons(sendMessage, sendInteractive, jid, {
           header: `Added ${item.name}`,
-          body: `Added *1× ${item.name}* (${money(item.price)}).\n\n${formatCartText(cartSummary)}`,
+          body: `Added *1× ${item.name}* (${money(item.price)}).\n\n${formatCartText(cartSummary)}\n\n*1.* Checkout  •  *2.* Add More  •  *3.* Clear Cart`,
           buttons: [
             { id: "action_checkout", text: "Checkout" },
             { id: "action_view_menu", text: "Add More" },
@@ -447,10 +447,69 @@ export async function handleIncomingWhatsAppMessage({
     return;
   }
 
-  /* ---- 2b. Deterministic checkout stage handlers (ZERO loops!) ---- */
+  /* ---- 2b. Deterministic numeric & checkout stage handlers (ZERO loops, works on laptop/web too!) ---- */
+  if (session.stage === "welcome") {
+    if (lower === "1") {
+      session.stage = "menu";
+      persistSessionAsync(jid, session);
+      await sendMenuList(sendMessage, sendInteractive, jid, menuItems, "Here's today's fresh menu!");
+      return;
+    }
+    if (lower === "2") {
+      await sendCartSummary(sendMessage, sendInteractive, jid, computeCart(session.cart, menuItems));
+      return;
+    }
+  }
+
+  if (session.stage === "menu") {
+    if (lower === "0") {
+      await sendCartSummary(sendMessage, sendInteractive, jid, computeCart(session.cart, menuItems));
+      return;
+    }
+    if (lower === "checkout") {
+      const cartSummary = computeCart(session.cart, menuItems);
+      if (cartSummary.items.length > 0) {
+        session.stage = "awaiting_type";
+        persistSessionAsync(jid, session);
+        await sendOrderTypePrompt(sendMessage, sendInteractive, jid, cartSummary);
+        return;
+      }
+    }
+    if (lower === "clear" || lower === "clear cart") {
+      session = defaultSession();
+      persistSessionAsync(jid, session);
+      await sendWelcome(sendMessage, sendInteractive, jid, pushName);
+      return;
+    }
+    // Support laptop/web replies like "1" or "1, 3" or "1 2"
+    if (/^\d+(?:[\s,]+\d+)*$/.test(lower)) {
+      const nums = lower.split(/[\s,]+/).map(Number);
+      const validAdds = nums.map(n => menuItems[n - 1]).filter(Boolean);
+      if (validAdds.length > 0) {
+        for (const item of validAdds) {
+          session.cart[item.id] = (session.cart[item.id] || 0) + 1;
+        }
+        persistSessionAsync(jid, session);
+        const cartSummary = computeCart(session.cart, menuItems);
+        const addedNames = validAdds.map(i => i.name).join(", ");
+        await sendInteractiveButtons(sendMessage, sendInteractive, jid, {
+          header: "Cart Updated",
+          body: `Added *${addedNames}*.\n\n${formatCartText(cartSummary)}\n\nReply *checkout* to order, or send more item numbers to add!`,
+          buttons: [
+            { id: "action_checkout", text: "Checkout" },
+            { id: "action_view_menu", text: "Add More" },
+            { id: "action_clear_cart", text: "Clear Cart" }
+          ]
+        });
+        logMessageAsync(jid, "assistant", `Added ${addedNames} via number reply.`);
+        return;
+      }
+    }
+  }
+
   if (session.stage === "awaiting_type") {
-    if (lower === "delivery" || lower === "pickup" || lower === "pick up") {
-      session.orderType = lower === "delivery" ? "Delivery" : "Pickup";
+    if (lower === "1" || lower === "delivery" || lower === "2" || lower === "pickup" || lower === "pick up") {
+      session.orderType = (lower === "1" || lower === "delivery") ? "Delivery" : "Pickup";
       session.customerName = "";
       session.address = "";
       session.stage = "awaiting_details";
@@ -498,11 +557,11 @@ export async function handleIncomingWhatsAppMessage({
   }
 
   if (session.stage === "awaiting_confirm") {
-    if (["confirm", "confirm order", "yes", "ok", "done", "place order", "haan", "han", "g"].includes(lower)) {
+    if (["1", "confirm", "confirm order", "yes", "ok", "done", "place order", "haan", "han", "g"].includes(lower)) {
       await finalizeOrder();
       return;
     }
-    if (["edit", "edit details", "change", "no"].includes(lower)) {
+    if (["2", "edit", "edit details", "change", "no"].includes(lower)) {
       session.customerName = "";
       session.address = "";
       session.stage = "awaiting_details";
@@ -510,6 +569,12 @@ export async function handleIncomingWhatsAppMessage({
       const prompt = detailsPromptText(session);
       await sendMessage(jid, { text: prompt });
       logMessageAsync(jid, "assistant", prompt);
+      return;
+    }
+    if (lower === "3") {
+      session = defaultSession();
+      persistSessionAsync(jid, session);
+      await sendWelcome(sendMessage, sendInteractive, jid, pushName);
       return;
     }
     await sendConfirmPrompt(sendMessage, sendInteractive, jid, session, computeCart(session.cart, menuItems));
