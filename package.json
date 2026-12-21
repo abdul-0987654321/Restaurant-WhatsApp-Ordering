@@ -1,0 +1,26 @@
+{
+  "name": "restaurant-whatsapp-ordering",
+  "version": "2.0.0",
+  "description": "Real-time Restaurant WhatsApp Ordering Bot powered by Baileys (interactive nativeFlow buttons), OpenAI, PostgreSQL/SQLite, and live Owner Orders Dashboard by Abdul Dev.",
+  "main": "server.js",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.2.4",
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "openai": "^4.96.0",
+    "pg": "^8.14.1",
+    "pino": "^9.6.0",
+    "qrcode": "^1.5.4",
+    "sql.js": "^1.13.0"
+  },
+  "author": "Abdul Dev (abduldev.tech)",
+  "license": "MIT"
+}

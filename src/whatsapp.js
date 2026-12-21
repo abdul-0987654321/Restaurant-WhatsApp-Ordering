@@ -1,0 +1,290 @@
+import makeWASocket, {
+  BufferJSON,
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+  getInteractiveResponse,
+  initAuthCreds
+} from "@whiskeysockets/baileys";
+import pino from "pino";
+import QRCode from "qrcode";
+import { config } from "./config.js";
+import { getAuthEntry, setAuthEntry, deleteAuthEntry, clearAuthState } from "./db.js";
+import { handleIncomingWhatsAppMessage } from "./bot.js";
+
+const logger = pino({ level: "warn" });
+
+let sock = null;
+let reconnectTimer = null;
+let state = {
+  status: "disconnected", // disconnected | connecting | qr | connected
+  qrDataUrl: null,
+  user: null,
+  lastError: null
+};
+let listeners = {
+  onStatus: () => {},
+  onOrderCreated: async () => {}
+};
+
+function emitStatus(patch) {
+  state = { ...state, ...patch };
+  listeners.onStatus(getWhatsAppStatus());
+}
+
+export function getWhatsAppStatus() {
+  return {
+    status: state.status,
+    qrDataUrl: state.qrDataUrl,
+    user: state.user,
+    lastError: state.lastError,
+    interactiveMode: config.waInteractiveMode
+  };
+}
+
+/**
+ * Custom Baileys auth store backed by PostgreSQL or SQLite (`wa_auth_state` table).
+ * Keeps WhatsApp paired across Render redeploys when DATABASE_URL is set.
+ */
+async function useDatabaseAuthState() {
+  const readData = async (key) => {
+    const raw = await getAuthEntry(key);
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw, BufferJSON.reviver);
+    } catch {
+      return null;
+    }
+  };
+
+  const writeData = async (key, data) => {
+    const raw = JSON.stringify(data, BufferJSON.replacer);
+    await setAuthEntry(key, raw);
+  };
+
+  const removeData = async (key) => {
+    await deleteAuthEntry(key);
+  };
+
+  const creds = (await readData("creds")) || initAuthCreds();
+
+  return {
+    state: {
+      creds,
+      keys: {
+        get: async (type, ids) => {
+          const data = {};
+          await Promise.all(
+            ids.map(async (id) => {
+              const value = await readData(`${type}-${id}`);
+              data[id] = value || undefined;
+            })
+          );
+          return data;
+        },
+        set: async (data) => {
+          const tasks = [];
+          for (const category of Object.keys(data)) {
+            for (const id of Object.keys(data[category] || {})) {
+              const value = data[category][id];
+              const key = `${category}-${id}`;
+              tasks.push(value ? writeData(key, value) : removeData(key));
+            }
+          }
+          await Promise.all(tasks);
+        }
+      }
+    },
+    saveCreds: async () => writeData("creds", creds)
+  };
+}
+
+function extractIncoming(msg) {
+  const m = msg.message;
+  if (!m) return { text: "", actionId: null };
+
+  // Baileys v7 unified interactive response parser (nativeFlow single_select, quick_reply, list, buttons)
+  const interactive = getInteractiveResponse(m);
+  if (interactive) {
+    return {
+      actionId: interactive.id || null,
+      text: interactive.text || interactive.title || ""
+    };
+  }
+
+  const text =
+    m.conversation ||
+    m.extendedTextMessage?.text ||
+    m.imageMessage?.caption ||
+    m.videoMessage?.caption ||
+    "";
+
+  return { text: String(text).trim(), actionId: null };
+}
+
+export async function startWhatsApp({ onStatus, onOrderCreated } = {}) {
+  if (onStatus) listeners.onStatus = onStatus;
+  if (onOrderCreated) listeners.onOrderCreated = onOrderCreated;
+
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+
+  if (sock) {
+    try { sock.end(undefined); } catch {}
+    sock = null;
+  }
+
+  emitStatus({ status: "connecting", qrDataUrl: null, lastError: null });
+
+  try {
+    const { state: authState, saveCreds } = await useDatabaseAuthState();
+    let version;
+    try {
+      const latest = await fetchLatestBaileysVersion();
+      version = latest.version;
+    } catch {
+      version = undefined;
+    }
+
+    sock = makeWASocket({
+      version,
+      auth: authState,
+      logger,
+      printQRInTerminal: false,
+      markOnlineOnConnect: false,
+      browser: ["Abdul Dev Ordering Bot", "Chrome", "1.0.0"]
+    });
+
+    sock.ev.on("creds.update", saveCreds);
+
+    sock.ev.on("connection.update", async (update) => {
+      const { connection, lastDisconnect, qr } = update;
+
+      if (qr) {
+        try {
+          const qrDataUrl = await QRCode.toDataURL(qr, { width: 320, margin: 2 });
+          emitStatus({ status: "qr", qrDataUrl, user: null, lastError: null });
+          console.log("[WhatsApp] QR code ready — scan from Owner Dashboard -> WhatsApp QR.");
+        } catch (err) {
+          emitStatus({ status: "qr", qrDataUrl: null, lastError: "Failed to render QR code" });
+        }
+      }
+
+      if (connection === "open") {
+        emitStatus({
+          status: "connected",
+          qrDataUrl: null,
+          user: { id: sock?.user?.id || "", name: sock?.user?.name || "Connected Bot" },
+          lastError: null
+        });
+        console.log(`[WhatsApp] Connected as ${sock?.user?.name || sock?.user?.id}`);
+      }
+
+      if (connection === "close") {
+        const statusCode = lastDisconnect?.error?.output?.statusCode;
+        const loggedOut = statusCode === DisconnectReason.loggedOut;
+        console.log(`[WhatsApp] Connection closed (code: ${statusCode}, loggedOut: ${loggedOut})`);
+
+        if (loggedOut) {
+          await clearAuthState();
+          emitStatus({
+            status: "disconnected",
+            qrDataUrl: null,
+            user: null,
+            lastError: "Logged out from phone. Click Reconnect / New QR to link again."
+          });
+        } else {
+          emitStatus({
+            status: "connecting",
+            qrDataUrl: null,
+            lastError: `Reconnecting after disconnect (code ${statusCode || "unknown"})...`
+          });
+          reconnectTimer = setTimeout(() => {
+            startWhatsApp().catch(err => console.error("[WhatsApp] reconnect failed:", err));
+          }, 3500);
+        }
+      }
+    });
+
+    sock.ev.on("messages.upsert", async ({ messages, type }) => {
+      if (type !== "notify") return;
+
+      for (const msg of messages) {
+        try {
+          if (!msg.message || msg.key.fromMe) continue;
+          const jid = msg.key.remoteJid;
+          if (!jid || jid.endsWith("@g.us") || jid === "status@broadcast" || jid.endsWith("@newsletter")) {
+            continue;
+          }
+
+          const { text, actionId } = extractIncoming(msg);
+          if (!text && !actionId) continue;
+
+          await sock.readMessages([msg.key]).catch(() => {});
+          await sock.sendPresenceUpdate("composing", jid).catch(() => {});
+
+          await handleIncomingWhatsAppMessage({
+            jid,
+            text,
+            actionId,
+            pushName: msg.pushName || "",
+            sendMessage: (targetJid, content) => sock.sendMessage(targetJid, content),
+            onOrderCreated: async (order) => {
+              await listeners.onOrderCreated(order);
+
+              // Optional instant WhatsApp alert to Owner
+              if (config.ownerWhatsappJid && sock) {
+                const ownerMsg = [
+                  `🔔 *New Order ${order.id}*`,
+                  `Customer: ${order.customerName}`,
+                  `Type: ${order.orderType}`,
+                  order.orderType === "Delivery" ? `Address: ${order.address}` : "",
+                  `Items: ${order.itemsText}`,
+                  `Total: ${config.currencySymbol}${order.total}`
+                ].filter(Boolean).join("\n");
+                sock.sendMessage(config.ownerWhatsappJid, { text: ownerMsg }).catch(() => {});
+              }
+            }
+          });
+
+          await sock.sendPresenceUpdate("paused", jid).catch(() => {});
+        } catch (err) {
+          console.error("[WhatsApp] message handler error:", err?.message || err);
+        }
+      }
+    });
+  } catch (err) {
+    console.error("[WhatsApp] start error:", err?.message || err);
+    emitStatus({
+      status: "disconnected",
+      qrDataUrl: null,
+      user: null,
+      lastError: err?.message || "Failed to initialize Baileys"
+    });
+  }
+}
+
+export async function logoutWhatsApp() {
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  if (sock) {
+    try { await sock.logout(); } catch {}
+    try { sock.end(undefined); } catch {}
+    sock = null;
+  }
+  await clearAuthState();
+  emitStatus({ status: "disconnected", qrDataUrl: null, user: null, lastError: null });
+  // Immediately start a fresh session so a new QR appears in dashboard
+  await startWhatsApp();
+}
+
+export function stopWhatsApp() {
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  if (sock) {
+    try { sock.end(undefined); } catch {}
+    sock = null;
+  }
+}

@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: restaurant-whatsapp-ordering
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: BUSINESS_NAME
+        value: "Harbor Grill • London"
+      - key: BUSINESS_CURRENCY
+        value: USD
+      - key: CURRENCY_SYMBOL
+        value: "$"
+      - key: ESTIMATED_TIME
+        value: "25–30 mins"
+      - key: OPENAI_MODEL
+        value: gpt-4o-mini
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: WA_AUTO_CONNECT
+        value: "true"
+      - key: WA_INTERACTIVE_MODE
+        value: "true"
+      - key: OWNER_WHATSAPP_JID
+        sync: false
+      - key: OWNER_DASHBOARD_PASSWORD
+        sync: false
+      - key: SEED_DEMO_DATA
+        value: "false"

@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WhatsApp Ordering Dashboard | Abdul Dev</title>
+  <meta name="description" content="Real-time WhatsApp Ordering Bot powered by Baileys interactive buttons, OpenAI, and PostgreSQL/SQLite. Built by Abdul Dev (abduldev.tech)." />
+  <style>
+    :root {
+      --bg-root: #07100e;
+      --bg-elevated: #0c1715;
+      --bg-surface: #101e1b;
+      --bg-surface-2: #152622;
+      --brand-dark: #04342c;
+      --brand-mint: #e1f5ee;
+      --brand-accent: #9fe1cb;
+      --brand-accent-strong: #58d5ad;
+      --brand-wa: #25d366;
+      --warn: #f7c96a;
+      --danger: #f08080;
+      --text-primary: #ecf7f3;
+      --text-secondary: #98b3aa;
+      --text-muted: #69857c;
+      --border-subtle: rgba(159, 225, 203, 0.14);
+      --border-strong: rgba(159, 225, 203, 0.30);
+      --status-new-bg: rgba(88, 213, 173, 0.14);
+      --status-new-border: rgba(88, 213, 173, 0.4);
+      --status-new-text: #86ecc9;
+      --status-prep-bg: rgba(245, 185, 66, 0.14);
+      --status-prep-border: rgba(245, 185, 66, 0.4);
+      --status-prep-text: #f7c96a;
+      --status-done-bg: rgba(148, 175, 166, 0.14);
+      --status-done-border: rgba(148, 175, 166, 0.28);
+      --status-done-text: #b7ccc5;
+      --shadow-panel: 0 20px 52px rgba(0, 0, 0, 0.44);
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      font-family: var(--font-sans);
+      background:
+        radial-gradient(960px 520px at 10% -10%, rgba(4, 52, 44, 0.55), transparent 60%),
+        radial-gradient(760px 440px at 92% 0%, rgba(88, 213, 173, 0.10), transparent 55%),
+        var(--bg-root);
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(159, 225, 203, 0.2); border-radius: 999px; }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    /* Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 11px 24px;
+      background: rgba(8, 17, 15, 0.9);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-subtle);
+      flex-wrap: wrap;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--brand-dark) 0%, #0b5d4e 100%);
+      border: 1px solid rgba(159, 225, 203, 0.35);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      letter-spacing: -0.015em;
+      line-height: 1.2;
+    }
+
+    .brand-sub {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      margin-top: 1px;
+    }
+
+    .status-strip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .pill .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--text-muted);
+    }
+
+    .pill.ok {
+      border-color: rgba(88, 213, 173, 0.38);
+      background: rgba(88, 213, 173, 0.11);
+      color: var(--brand-mint);
+    }
+    .pill.ok .dot { background: var(--brand-accent-strong); box-shadow: 0 0 0 3px rgba(88, 213, 173, 0.2); }
+
+    .pill.warn {
+      border-color: rgba(247, 201, 106, 0.4);
+      background: rgba(247, 201, 106, 0.11);
+      color: var(--warn);
+    }
+    .pill.warn .dot { background: var(--warn); animation: pulse 1.6s infinite; }
+
+    .pill.err {
+      border-color: rgba(240, 128, 128, 0.38);
+      background: rgba(240, 128, 128, 0.11);
+      color: var(--danger);
+    }
+    .pill.err .dot { background: var(--danger); }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(0.8); opacity: 0.6; }
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 13px;
+      border-radius: 9px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .btn:hover { background: var(--bg-surface-2); border-color: var(--border-strong); color: var(--brand-mint); }
+    .btn.primary { background: var(--brand-accent); color: var(--brand-dark); border-color: var(--brand-accent); font-weight: 750; }
+    .btn.primary:hover { background: var(--brand-mint); }
+    .btn.danger { background: rgba(240, 128, 128, 0.1); border-color: rgba(240, 128, 128, 0.35); color: var(--danger); }
+    .btn.danger:hover { background: rgba(240, 128, 128, 0.2); }
+    .btn.site { background: var(--brand-mint); color: var(--brand-dark); border-color: var(--brand-mint); font-weight: 750; }
+    .btn.site:hover { background: var(--brand-accent); }
+
+    /* Main Content */
+    .main {
+      width: 100%;
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 20px 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      flex: 1;
+    }
+
+    /* Banner when WhatsApp needs QR */
+    .connect-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 13px 18px;
+      border-radius: 14px;
+      background: linear-gradient(90deg, rgba(4, 52, 44, 0.92), rgba(14, 48, 41, 0.78));
+      border: 1px solid rgba(159, 225, 203, 0.34);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3);
+      flex-wrap: wrap;
+    }
+    .connect-banner.hidden { display: none; }
+    .connect-banner-text strong { display: block; font-size: 13.5px; color: var(--brand-mint); }
+    .connect-banner-text span { font-size: 12px; color: var(--text-secondary); }
+
+    /* KPI Row */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+
+    .kpi-card {
+      padding: 16px 18px;
+      border-radius: 16px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-panel);
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .kpi-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 3px;
+      background: linear-gradient(180deg, var(--brand-accent), rgba(4, 52, 44, 0.35));
+    }
+
+    .kpi-card.bump {
+      border-color: rgba(159, 225, 203, 0.55);
+      box-shadow: 0 0 26px rgba(88, 213, 173, 0.22);
+      transform: translateY(-2px);
+    }
+
+    .kpi-label { font-size: 12px; font-weight: 500; color: var(--text-secondary); display: flex; justify-content: space-between; align-items: center; }
+    .kpi-value { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; margin-top: 8px; font-variant-numeric: tabular-nums; }
+    .kpi-card.revenue .kpi-value { color: var(--brand-accent); }
+    .kpi-sub { font-size: 11.2px; color: var(--text-muted); margin-top: 4px; }
+
+    /* Orders Card */
+    .panel {
+      background: rgba(12, 23, 21, 0.94);
+      border: 1px solid var(--border-subtle);
+      border-radius: 18px;
+      box-shadow: var(--shadow-panel);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 15px 20px;
+      border-bottom: 1px solid var(--border-subtle);
+      flex-wrap: wrap;
+    }
+
+    .panel-title { font-size: 15.5px; font-weight: 700; margin: 0; letter-spacing: -0.015em; }
+    .panel-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .filter-group {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 9px;
+      background: rgba(7, 16, 14, 0.72);
+      border: 1px solid var(--border-subtle);
+      gap: 2px;
+    }
+
+    .filter-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 11.8px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .filter-btn.active {
+      background: var(--brand-dark);
+      color: var(--brand-mint);
+      border: 1px solid rgba(159, 225, 203, 0.25);
+    }
+
+    .search-input {
+      height: 32px;
+      width: 220px;
+      padding: 0 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background: #0d1a17;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 12.2px;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--brand-accent); }
+
+    .table-wrap { overflow-x: auto; flex: 1; }
+    table { width: 100%; border-collapse: collapse; min-width: 760px; }
+
+    thead th {
+      background: #10201d;
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 650;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      text-align: left;
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    tbody tr { border-bottom: 1px solid rgba(159, 225, 203, 0.08); transition: background 0.15s ease; }
+    tbody tr:hover { background: rgba(159, 225, 203, 0.04); }
+    tbody tr.row-highlight { animation: rowGlow 2.4s ease-out forwards; }
+
+    @keyframes rowGlow {
+      0% { background: rgba(88, 213, 173, 0.28); box-shadow: inset 3px 0 0 var(--brand-accent-strong); }
+      100% { background: transparent; box-shadow: inset 3px 0 0 rgba(88, 213, 173, 0); }
+    }
+
+    td { padding: 13px 16px; font-size: 12.8px; vertical-align: middle; }
+
+    .order-id { font-weight: 700; color: var(--brand-mint); font-variant-numeric: tabular-nums; }
+    .cust-name { font-weight: 600; color: var(--text-primary); }
+    .cust-sub { font-size: 11.2px; color: var(--text-muted); margin-top: 2px; }
+    .items-text { color: var(--text-secondary); font-size: 12.2px; line-height: 1.4; }
+    .type-pill {
+      display: inline-flex; padding: 3px 9px; border-radius: 6px;
+      background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border-subtle);
+      color: var(--text-secondary); font-size: 11.2px; font-weight: 600;
+    }
+    .total { font-weight: 800; color: var(--brand-accent); font-variant-numeric: tabular-nums; }
+    .time { font-size: 11.5px; color: var(--text-muted); white-space: nowrap; }
+
+    .status-pill {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-width: 92px; padding: 6px 11px; border-radius: 999px;
+      font-family: inherit; font-size: 11.4px; font-weight: 700;
+      cursor: pointer; border: 1px solid transparent; transition: transform 0.12s ease;
+    }
+    .status-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .status-pill:hover { transform: translateY(-1px); }
+    .status-New { background: var(--status-new-bg); border-color: var(--status-new-border); color: var(--status-new-text); }
+    .status-Preparing { background: var(--status-prep-bg); border-color: var(--status-prep-border); color: var(--status-prep-text); }
+    .status-Delivered { background: var(--status-done-bg); border-color: var(--status-done-border); color: var(--status-done-text); }
+
+    .empty-state {
+      padding: 52px 20px;
+      text-align: center;
+      color: var(--text-secondary);
+    }
+    .empty-state h3 { margin: 12px 0 6px; color: var(--brand-mint); font-size: 15.5px; }
+    .empty-state p { margin: 0 auto 16px; max-width: 440px; font-size: 12.8px; color: var(--text-muted); line-height: 1.5; }
+
+    .icon-btn {
+      width: 28px; height: 28px; border-radius: 7px; border: 1px solid transparent;
+      background: transparent; color: var(--text-muted); cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .icon-btn:hover { color: var(--danger); background: rgba(240, 128, 128, 0.12); border-color: rgba(240, 128, 128, 0.3); }
+
+    /* Footer */
+    .panel-footer {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; padding: 10px 20px; border-top: 1px solid var(--border-subtle);
+      background: rgba(8, 16, 14, 0.72); font-size: 11.5px; color: var(--text-muted); flex-wrap: wrap;
+    }
+
+    /* Toasts */
+    .toast-container {
+      position: fixed; top: 72px; right: 20px; z-index: 60;
+      display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+    }
+    .toast {
+      pointer-events: auto; display: flex; align-items: center; gap: 10px;
+      padding: 11px 15px; border-radius: 12px;
+      background: linear-gradient(135deg, #064338 0%, #0d2b25 100%);
+      border: 1px solid rgba(159, 225, 203, 0.45);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+      color: var(--brand-mint); font-size: 12.8px; font-weight: 600; cursor: pointer;
+      animation: toastIn 0.25s ease;
+    }
+    @keyframes toastIn { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); } }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 50;
+      background: rgba(4, 10, 9, 0.76); backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal-backdrop.hidden { display: none; }
+
+    .modal {
+      width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto;
+      background: var(--bg-surface); border: 1px solid var(--border-strong);
+      border-radius: 18px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+      padding: 20px 22px;
+    }
+    .modal.wide { max-width: 680px; }
+
+    .modal-head {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border-subtle);
+    }
+    .modal-head h2 { margin: 0; font-size: 16.5px; color: var(--brand-mint); }
+
+    .qr-box {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 12px; padding: 22px; border-radius: 14px;
+      background: rgba(7, 16, 14, 0.7); border: 1px solid var(--border-subtle);
+      text-align: center;
+    }
+    .qr-box img {
+      width: 240px; height: 240px; border-radius: 12px;
+      background: #fff; padding: 8px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+    }
+    .qr-meta { font-size: 12.2px; color: var(--text-secondary); line-height: 1.5; }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
+
+    /* Menu form */
+    .menu-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+    .menu-row {
+      display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 10px;
+      padding: 10px 12px; border-radius: 10px; background: rgba(7, 16, 14, 0.65);
+      border: 1px solid var(--border-subtle);
+    }
+    .menu-row-title { font-weight: 600; font-size: 13px; }
+    .menu-row-sub { font-size: 11.2px; color: var(--text-muted); margin-top: 2px; }
+    .menu-row-price { font-weight: 750; color: var(--brand-accent); font-size: 13px; }
+
+    .form-grid { display: grid; grid-template-columns: 1fr 110px 1fr; gap: 8px; margin-top: 10px; }
+    .field {
+      height: 36px; padding: 0 11px; border-radius: 8px;
+      border: 1px solid var(--border-subtle); background: #0b1614;
+      color: var(--text-primary); font-family: inherit; font-size: 12.5px; outline: none;
+    }
+    .field:focus { border-color: var(--brand-accent); }
+
+    @media (max-width: 960px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .form-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 600px) {
+      .topbar { padding: 10px 14px; }
+      .main { padding: 14px; }
+      .kpi-grid { grid-template-columns: 1fr; }
+      .search-input { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <path d="M4 17.5L10.2 5h2.6L19 17.5h-2.9l-1.3-2.9H8.2l-1.3 2.9H4zm5.2-5.1h4.6l-2.3-5.1-2.3 5.1z" fill="#E1F5EE"/>
+            <circle cx="19.5" cy="19.5" r="2.2" fill="#9FE1CB"/>
+          </svg>
+        </span>
+        <div>
+          <div id="businessTitle" class="brand-title">Harbor Grill • London</div>
+          <div class="brand-sub">Abdul Dev • Live WhatsApp Ordering Dashboard</div>
+        </div>
+      </div>
+
+      <div class="status-strip">
+        <span id="waStatusPill" class="pill warn"><span class="dot"></span><span>WhatsApp: Connecting</span></span>
+        <span id="dbStatusPill" class="pill"><span class="dot"></span><span>DB: Loading</span></span>
+        <span id="aiStatusPill" class="pill"><span class="dot"></span><span>OpenAI: Checking</span></span>
+      </div>
+
+      <div class="topbar-right">
+        <button id="openMenuBtn" class="btn" type="button">Menu</button>
+        <button id="openWaBtn" class="btn primary" type="button">WhatsApp QR</button>
+        <a class="btn site" href="https://abduldev.tech" target="_blank" rel="noopener noreferrer">abduldev.tech</a>
+      </div>
+    </header>
+
+    <main class="main">
+      <!-- Connect Banner -->
+      <div id="connectBanner" class="connect-banner hidden">
+        <div class="connect-banner-text">
+          <strong>WhatsApp is not connected yet</strong>
+          <span>Scan the Baileys QR code once to start receiving live customer orders with interactive buttons & OpenAI.</span>
+        </div>
+        <button id="bannerQrBtn" class="btn primary" type="button">Open QR Code</button>
+      </div>
+
+      <!-- KPI Cards -->
+      <section class="kpi-grid" aria-label="Order Statistics">
+        <div id="kpiOrdersCard" class="kpi-card">
+          <div class="kpi-label">Total Orders</div>
+          <div id="kpiOrders" class="kpi-value">0</div>
+          <div class="kpi-sub">Saved in database</div>
+        </div>
+        <div id="kpiRevenueCard" class="kpi-card revenue">
+          <div class="kpi-label">Total Revenue</div>
+          <div id="kpiRevenue" class="kpi-value">$0</div>
+          <div class="kpi-sub">Gross confirmed sales</div>
+        </div>
+        <div id="kpiPendingCard" class="kpi-card">
+          <div class="kpi-label">Pending Orders</div>
+          <div id="kpiPending" class="kpi-value">0</div>
+          <div class="kpi-sub">New & preparing</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Delivered</div>
+          <div id="kpiDelivered" class="kpi-value">0</div>
+          <div class="kpi-sub">Completed orders</div>
+        </div>
+      </section>
+
+      <!-- Live Orders Panel -->
+      <section class="panel" aria-label="Live Incoming Orders">
+        <div class="panel-header">
+          <div>
+            <h1 class="panel-title">Incoming WhatsApp Orders</h1>
+            <div class="panel-sub">Real-time sync via Server-Sent Events • Click status pills to cycle New → Preparing → Delivered</div>
+          </div>
+          <div class="controls">
+            <div class="filter-group" id="filterGroup">
+              <button class="filter-btn active" data-filter="All" type="button">All</button>
+              <button class="filter-btn" data-filter="New" type="button">New</button>
+              <button class="filter-btn" data-filter="Preparing" type="button">Preparing</button>
+              <button class="filter-btn" data-filter="Delivered" type="button">Delivered</button>
+            </div>
+            <input id="searchInput" class="search-input" type="search" placeholder="Search order ID, name, item..." />
+            <button id="refreshBtn" class="btn" type="button" title="Refresh orders">Refresh</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Order ID</th>
+                <th>Customer</th>
+                <th>Items</th>
+                <th>Type</th>
+                <th>Total</th>
+                <th>Time</th>
+                <th>Status</th>
+                <th style="width:44px;"></th>
+              </tr>
+            </thead>
+            <tbody id="ordersBody"></tbody>
+          </table>
+          <div id="emptyState" class="empty-state hidden">
+            <h3>No orders yet</h3>
+            <p>Connect WhatsApp via <strong>WhatsApp QR</strong>, then send <code>hi</code> or <code>menu</code> to your paired WhatsApp number. Orders confirmed via Baileys interactive buttons or OpenAI will appear here instantly.</p>
+            <button id="emptyQrBtn" class="btn primary" type="button">Connect WhatsApp</button>
+          </div>
+        </div>
+
+        <div class="panel-footer">
+          <span id="footerInfo">Baileys interactive nativeFlow buttons + OpenAI assistant + real database</span>
+          <span>Built by <strong style="color:#E1F5EE;">Abdul Dev</strong> • abduldev.tech</span>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- WhatsApp QR Modal -->
+  <div id="waModal" class="modal-backdrop hidden">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="waModalTitle">
+      <div class="modal-head">
+        <h2 id="waModalTitle">WhatsApp Connection (Baileys)</h2>
+        <button id="closeWaModal" class="btn" type="button">Close</button>
+      </div>
+      <div id="waModalBody" class="qr-box"></div>
+      <div class="modal-actions">
+        <button id="waReconnectBtn" class="btn" type="button">Reconnect / New QR</button>
+        <button id="waLogoutBtn" class="btn danger" type="button">Logout & Unlink</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Menu Manager Modal -->
+  <div id="menuModal" class="modal-backdrop hidden">
+    <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="menuModalTitle">
+      <div class="modal-head">
+        <h2 id="menuModalTitle">Menu Manager (Live Database)</h2>
+        <button id="closeMenuModal" class="btn" type="button">Close</button>
+      </div>
+      <div id="menuList" class="menu-list"></div>
+      <form id="addMenuForm" style="border-top:1px solid var(--border-subtle); padding-top:14px;">
+        <div style="font-size:12.5px; font-weight:700; color:var(--brand-mint);">Add / Update Menu Item</div>
+        <div class="form-grid">
+          <input id="menuName" class="field" placeholder="Item name (e.g. BBQ Wings)" required />
+          <input id="menuPrice" class="field" type="number" step="0.01" min="0.5" placeholder="Price ($)" required />
+          <input id="menuCategory" class="field" placeholder="Category (e.g. Sides)" />
+        </div>
+        <div style="margin-top:8px; display:flex; gap:8px;">
+          <input id="menuDesc" class="field" style="flex:1;" placeholder="Short description (optional)" />
+          <button class="btn primary" type="submit">Save Item</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Password Login Modal (only shown when OWNER_DASHBOARD_PASSWORD is set) -->
+  <div id="authModal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:380px;">
+      <div class="modal-head">
+        <h2>Owner Dashboard Login</h2>
+      </div>
+      <form id="authForm">
+        <p style="font-size:12.5px; color:var(--text-secondary); margin:0 0 12px;">Enter your <code>OWNER_DASHBOARD_PASSWORD</code> to view orders and manage WhatsApp.</p>
+        <input id="authPasswordInput" class="field" style="width:100%;" type="password" placeholder="Dashboard password" required />
+        <div id="authError" style="color:var(--danger); font-size:12px; margin-top:8px;"></div>
+        <div class="modal-actions">
+          <button class="btn primary" type="submit" style="width:100%; justify-content:center;">Sign In</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const STATUS_CYCLE = ["New", "Preparing", "Delivered"];
+      let authToken = sessionStorage.getItem("owner_token") || "";
+      let state = {
+        config: { businessName: "Harbor Grill • London", currencySymbol: "$", interactiveMode: true, openaiConfigured: false, db: { type: "sqlite" }, authRequired: false },
+        orders: [],
+        stats: { totalOrders: 0, totalRevenue: 0, pendingOrders: 0, deliveredOrders: 0 },
+        menu: [],
+        wa: { status: "disconnected", qrDataUrl: null, user: null, lastError: null },
+        filter: "All",
+        search: "",
+        highlightedId: null
+      };
+      let sse = null;
+
+      /* ---------- DOM ---------- */
+      const el = (id) => document.getElementById(id);
+
+      function esc(s) {
+        return String(s ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function formatMoney(n) {
+        const num = Number(n || 0);
+        const sym = state.config.currencySymbol || "$";
+        return `${sym}${Number.isInteger(num) ? num : num.toFixed(2)}`;
+      }
+
+      function timeAgo(iso) {
+        const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+        if (diffSec < 45) return "Just now";
+        const mins = Math.floor(diffSec / 60);
+        if (mins < 60) return `${mins}m ago`;
+        const hrs = Math.floor(mins / 60);
+        if (hrs < 24) return `${hrs}h ago`;
+        return new Date(iso).toLocaleDateString();
+      }
+
+      function headers(extra = {}) {
+        const h = { "Content-Type": "application/json", ...extra };
+        if (authToken) h["Authorization"] = `Bearer ${authToken}`;
+        return h;
+      }
+
+      async function api(url, opts = {}) {
+        const res = await fetch(url, { ...opts, headers: headers(opts.headers || {}) });
+        if (res.status === 401) {
+          el("authModal").classList.remove("hidden");
+          throw new Error("AUTH_REQUIRED");
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+        return data;
+      }
+
+      function showToast(msg) {
+        const node = document.createElement("div");
+        node.className = "toast";
+        node.textContent = msg;
+        node.onclick = () => node.remove();
+        el("toastContainer").appendChild(node);
+        setTimeout(() => node.remove(), 4800);
+      }
+
+      /* ---------- Render ---------- */
+      function renderStatusBar() {
+        el("businessTitle").textContent = state.config.businessName;
+
+        const waPill = el("waStatusPill");
+        const wa = state.wa;
+        if (wa.status === "connected") {
+          waPill.className = "pill ok";
+          const label = wa.user?.name || wa.user?.id?.split(":")[0] || "Connected";
+          waPill.innerHTML = `<span class="dot"></span><span>WA: ${esc(label)}</span>`;
+          el("connectBanner").classList.add("hidden");
+        } else if (wa.status === "qr") {
+          waPill.className = "pill warn";
+          waPill.innerHTML = `<span class="dot"></span><span>WA: Scan QR</span>`;
+          el("connectBanner").classList.remove("hidden");
+        } else if (wa.status === "connecting") {
+          waPill.className = "pill warn";
+          waPill.innerHTML = `<span class="dot"></span><span>WA: Connecting...</span>`;
+          el("connectBanner").classList.add("hidden");
+        } else {
+          waPill.className = "pill err";
+          waPill.innerHTML = `<span class="dot"></span><span>WA: Disconnected</span>`;
+          el("connectBanner").classList.remove("hidden");
+        }
+
+        const dbPill = el("dbStatusPill");
+        const dbType = state.config.db?.type === "postgres" ? "PostgreSQL" : "SQLite";
+        dbPill.className = "pill ok";
+        dbPill.innerHTML = `<span class="dot"></span><span>DB: ${dbType}</span>`;
+
+        const aiPill = el("aiStatusPill");
+        if (state.config.openaiConfigured) {
+          aiPill.className = "pill ok";
+          aiPill.innerHTML = `<span class="dot"></span><span>OpenAI: Ready</span>`;
+        } else {
+          aiPill.className = "pill warn";
+          aiPill.innerHTML = `<span class="dot"></span><span>OpenAI: Key Missing</span>`;
+        }
+
+        el("footerInfo").textContent =
+          `Baileys nativeFlow interactive buttons: ${state.config.interactiveMode ? "ON" : "OFF"} • DB: ${dbType}${state.config.db?.persistentAcrossRedeploys ? " (Persistent)" : " (Local file)"}`;
+      }
+
+      function renderStats(pulse = false) {
+        el("kpiOrders").textContent = String(state.stats.totalOrders);
+        el("kpiRevenue").textContent = formatMoney(state.stats.totalRevenue);
+        el("kpiPending").textContent = String(state.stats.pendingOrders);
+        el("kpiDelivered").textContent = String(state.stats.deliveredOrders);
+        if (pulse) {
+          ["kpiOrdersCard", "kpiRevenueCard", "kpiPendingCard"].forEach(id => {
+            const card = el(id);
+            card.classList.remove("bump");
+            void card.offsetWidth;
+            card.classList.add("bump");
+            setTimeout(() => card.classList.remove("bump"), 650);
+          });
+        }
+      }
+
+      function renderOrders() {
+        const q = state.search.trim().toLowerCase();
+        const filtered = state.orders.filter(o => {
+          if (state.filter !== "All" && o.status !== state.filter) return false;
+          if (!q) return true;
+          return (
+            o.id.toLowerCase().includes(q) ||
+            o.customerName.toLowerCase().includes(q) ||
+            o.itemsText.toLowerCase().includes(q) ||
+            o.address.toLowerCase().includes(q)
+          );
+        });
+
+        const tbody = el("ordersBody");
+        const empty = el("emptyState");
+
+        if (filtered.length === 0) {
+          tbody.innerHTML = "";
+          empty.classList.remove("hidden");
+          return;
+        }
+        empty.classList.add("hidden");
+
+        tbody.innerHTML = filtered.map(o => `
+          <tr class="${o.id === state.highlightedId ? "row-highlight" : ""}">
+            <td><span class="order-id">${esc(o.id)}</span></td>
+            <td>
+              <div class="cust-name">${esc(o.customerName)}</div>
+              <div class="cust-sub">${esc(o.address || (o.orderType === "Pickup" ? "Counter pickup" : ""))}</div>
+            </td>
+            <td><div class="items-text">${esc(o.itemsText)}</div></td>
+            <td><span class="type-pill">${esc(o.orderType)}</span></td>
+            <td><span class="total">${formatMoney(o.total)}</span></td>
+            <td><span class="time">${esc(timeAgo(o.createdAt))}</span></td>
+            <td>
+              <button type="button" class="status-pill status-${esc(o.status)}" data-status-id="${esc(o.id)}">${esc(o.status)}</button>
+            </td>
+            <td>
+              <button type="button" class="icon-btn" title="Delete order" data-delete-id="${esc(o.id)}">✕</button>
+            </td>
+          </tr>
+        `).join("");
+
+        tbody.querySelectorAll("[data-status-id]").forEach(btn => {
+          btn.onclick = () => cycleStatus(btn.getAttribute("data-status-id"));
+        });
+        tbody.querySelectorAll("[data-delete-id]").forEach(btn => {
+          btn.onclick = () => removeOrder(btn.getAttribute("data-delete-id"));
+        });
+      }
+
+      function renderWaModal() {
+        const box = el("waModalBody");
+        const wa = state.wa;
+        if (wa.status === "connected") {
+          box.innerHTML = `
+            <div style="width:52px;height:52px;border-radius:50%;background:rgba(88,213,173,0.18);border:1px solid rgba(88,213,173,0.5);display:flex;align-items:center;justify-content:center;color:#58d5ad;font-size:24px;">✓</div>
+            <div style="font-size:15px;font-weight:700;color:#E1F5EE;">WhatsApp Connected</div>
+            <div class="qr-meta">
+              Account: <strong>${esc(wa.user?.name || "Active")}</strong><br/>
+              Interactive nativeFlow buttons: <strong>${state.config.interactiveMode ? "Enabled" : "Disabled"}</strong><br/>
+              Send <code>hi</code> or <code>menu</code> to this WhatsApp number to test live ordering.
+            </div>`;
+        } else if (wa.status === "qr" && wa.qrDataUrl) {
+          box.innerHTML = `
+            <img src="${wa.qrDataUrl}" alt="WhatsApp QR Code" />
+            <div class="qr-meta">
+              Open WhatsApp on your phone → <strong>Linked Devices → Link a Device</strong> → scan this QR code.<br/>
+              Session is saved in your database automatically.
+            </div>`;
+        } else if (wa.status === "connecting") {
+          box.innerHTML = `<div class="qr-meta">Initializing Baileys WhatsApp connection... please wait a few seconds.</div>`;
+        } else {
+          box.innerHTML = `
+            <div style="font-size:14.5px;font-weight:700;color:#f08080;">Disconnected</div>
+            <div class="qr-meta">${wa.lastError ? esc(wa.lastError) : "Click Reconnect / New QR to generate a fresh WhatsApp login code."}</div>`;
+        }
+      }
+
+      function renderMenuModal() {
+        const list = el("menuList");
+        if (state.menu.length === 0) {
+          list.innerHTML = `<div class="qr-meta" style="padding:10px 0;">No menu items yet. Add one below.</div>`;
+          return;
+        }
+        list.innerHTML = state.menu.map(item => `
+          <div class="menu-row">
+            <div>
+              <div class="menu-row-title">${esc(item.name)} <span style="font-size:11px;color:var(--text-muted);font-weight:500;">• ${esc(item.category)}</span></div>
+              <div class="menu-row-sub">${esc(item.description || "")}</div>
+            </div>
+            <div class="menu-row-price">${formatMoney(item.price)}</div>
+            <button type="button" class="btn" style="height:28px;font-size:11.5px;padding:0 9px;" data-toggle-menu="${esc(item.id)}">
+              ${item.available ? "Available" : "Hidden"}
+            </button>
+            <button type="button" class="icon-btn" title="Delete item" data-del-menu="${esc(item.id)}">✕</button>
+          </div>
+        `).join("");
+
+        list.querySelectorAll("[data-toggle-menu]").forEach(btn => {
+          btn.onclick = async () => {
+            const id = btn.getAttribute("data-toggle-menu");
+            const item = state.menu.find(m => m.id === id);
+            if (!item) return;
+            await api("/api/menu", { method: "POST", body: JSON.stringify({ ...item, available: !item.available }) });
+            await loadMenu();
+          };
+        });
+        list.querySelectorAll("[data-del-menu]").forEach(btn => {
+          btn.onclick = async () => {
+            const id = btn.getAttribute("data-del-menu");
+            await api(`/api/menu/${encodeURIComponent(id)}`, { method: "DELETE" });
+            await loadMenu();
+          };
+        });
+      }
+
+      /* ---------- Actions ---------- */
+      async function cycleStatus(orderId) {
+        const order = state.orders.find(o => o.id === orderId);
+        if (!order) return;
+        const nextStatus = STATUS_CYCLE[(STATUS_CYCLE.indexOf(order.status) + 1) % STATUS_CYCLE.length];
+        await api(`/api/orders/${encodeURIComponent(orderId)}/status`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: nextStatus })
+        });
+      }
+
+      async function removeOrder(orderId) {
+        if (!confirm(`Delete order ${orderId}?`)) return;
+        await api(`/api/orders/${encodeURIComponent(orderId)}`, { method: "DELETE" });
+      }
+
+      async function loadAll() {
+        const cfg = await api("/api/config");
+        state.config = cfg;
+        const [ordersRes, waRes] = await Promise.all([api("/api/orders"), api("/api/whatsapp/status")]);
+        state.orders = ordersRes.orders;
+        state.stats = ordersRes.stats;
+        state.wa = waRes;
+        renderStatusBar();
+        renderStats(false);
+        renderOrders();
+        renderWaModal();
+        connectSse();
+      }
+
+      async function loadMenu() {
+        const res = await api("/api/menu?all=true");
+        state.menu = res.items;
+        renderMenuModal();
+      }
+
+      function connectSse() {
+        if (sse) sse.close();
+        const url = authToken ? `/api/events?token=${encodeURIComponent(authToken)}` : "/api/events";
+        sse = new EventSource(url);
+
+        sse.addEventListener("order:created", (e) => {
+          const { order, stats } = JSON.parse(e.data);
+          state.orders.unshift(order);
+          state.stats = stats;
+          state.highlightedId = order.id;
+          renderStats(true);
+          renderOrders();
+          showToast(`New WhatsApp Order ${order.id} received! (${order.customerName} — ${formatMoney(order.total)})`);
+        });
+
+        sse.addEventListener("order:updated", (e) => {
+          const { order, stats } = JSON.parse(e.data);
+          const idx = state.orders.findIndex(o => o.id === order.id);
+          if (idx >= 0) state.orders[idx] = order;
+          state.stats = stats;
+          renderStats(false);
+          renderOrders();
+        });
+
+        sse.addEventListener("order:deleted", (e) => {
+          const { orderId, stats } = JSON.parse(e.data);
+          state.orders = state.orders.filter(o => o.id !== orderId);
+          state.stats = stats;
+          renderStats(false);
+          renderOrders();
+        });
+
+        sse.addEventListener("whatsapp:status", (e) => {
+          state.wa = JSON.parse(e.data);
+          renderStatusBar();
+          renderWaModal();
+        });
+      }
+
+      /* ---------- Wire UI Events ---------- */
+      el("filterGroup").querySelectorAll(".filter-btn").forEach(btn => {
+        btn.onclick = () => {
+          state.filter = btn.getAttribute("data-filter");
+          el("filterGroup").querySelectorAll(".filter-btn").forEach(b => b.classList.toggle("active", b === btn));
+          renderOrders();
+        };
+      });
+
+      el("searchInput").oninput = (e) => {
+        state.search = e.target.value;
+        renderOrders();
+      };
+
+      el("refreshBtn").onclick = () => loadAll().catch(() => {});
+
+      const openWaModal = () => { renderWaModal(); el("waModal").classList.remove("hidden"); };
+      el("openWaBtn").onclick = openWaModal;
+      el("bannerQrBtn").onclick = openWaModal;
+      el("emptyQrBtn").onclick = openWaModal;
+      el("closeWaModal").onclick = () => el("waModal").classList.add("hidden");
+
+      el("waReconnectBtn").onclick = async () => {
+        await api("/api/whatsapp/reconnect", { method: "POST" });
+        showToast("Reconnecting WhatsApp...");
+      };
+      el("waLogoutBtn").onclick = async () => {
+        if (!confirm("Unlink WhatsApp session and generate a fresh QR code?")) return;
+        await api("/api/whatsapp/logout", { method: "POST" });
+        showToast("Logged out. Fresh QR will appear shortly.");
+      };
+
+      el("openMenuBtn").onclick = async () => {
+        el("menuModal").classList.remove("hidden");
+        await loadMenu();
+      };
+      el("closeMenuModal").onclick = () => el("menuModal").classList.add("hidden");
+
+      el("addMenuForm").onsubmit = async (e) => {
+        e.preventDefault();
+        const payload = {
+          name: el("menuName").value.trim(),
+          price: Number(el("menuPrice").value),
+          category: el("menuCategory").value.trim() || "Main",
+          description: el("menuDesc").value.trim(),
+          available: true
+        };
+        await api("/api/menu", { method: "POST", body: JSON.stringify(payload) });
+        e.target.reset();
+        await loadMenu();
+        showToast(`Saved menu item: ${payload.name}`);
+      };
+
+      el("authForm").onsubmit = async (e) => {
+        e.preventDefault();
+        const pw = el("authPasswordInput").value;
+        el("authError").textContent = "";
+        try {
+          const res = await fetch("/api/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ password: pw })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Invalid password");
+          authToken = data.token;
+          sessionStorage.setItem("owner_token", authToken);
+          el("authModal").classList.add("hidden");
+          await loadAll();
+        } catch (err) {
+          el("authError").textContent = err.message;
+        }
+      };
+
+      // Update relative times every 30s
+      setInterval(renderOrders, 30000);
+
+      // Boot
+      loadAll().catch(err => {
+        if (err.message !== "AUTH_REQUIRED") console.error(err);
+      });
+    })();
+  </script>
+</body>
+</html>

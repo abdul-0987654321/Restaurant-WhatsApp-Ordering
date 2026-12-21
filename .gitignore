@@ -1,10 +1,17 @@
-# Environment variables & secrets
+# Environment variables & secrets (NEVER commit!)
 .env
 .env.*
 !.env.example
 
 # Dependencies
 node_modules/
+
+# Local database & WhatsApp session data
+data/
+auth_info_baileys/
+*.sqlite
+*.sqlite-journal
+*.db
 
 # Logs & temporary files
 *.log
