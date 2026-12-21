@@ -27,7 +27,7 @@ services:
         value: "true"
       - key: WA_INTERACTIVE_MODE
         value: "true"
-      - key: OWNER_WHATSAPP_JID
+      - key: OWNER_WHATSAPP_NUMBER
         sync: false
       - key: OWNER_DASHBOARD_PASSWORD
         sync: false

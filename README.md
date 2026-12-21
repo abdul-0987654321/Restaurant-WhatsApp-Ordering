@@ -40,7 +40,7 @@ A full-stack WhatsApp Ordering Bot built by **Abdul Dev** ([abduldev.tech](https
    - `DATABASE_URL` = your Render PostgreSQL URL
    - `BUSINESS_NAME` = `Harbor Grill • London`
    - `OWNER_DASHBOARD_PASSWORD` = *(optional password to lock dashboard)*
-   - `OWNER_WHATSAPP_JID` = *(optional owner WhatsApp JID for instant order alerts)*
+   - `OWNER_WHATSAPP_NUMBER` = *(optional — simple owner number with country code, e.g. `447700900123`; auto-converted to `@s.whatsapp.net` for instant order alerts)*
 5. Open your Render URL → click **WhatsApp QR** → scan once!
 
 ---

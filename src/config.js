@@ -7,6 +7,14 @@ function parseBool(value, defaultValue = false) {
   return ["1", "true", "yes", "on"].includes(String(value).trim().toLowerCase());
 }
 
+function normalizeWhatsappJid(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  if (raw.includes("@")) return raw;
+  const digits = raw.replace(/\D/g, "");
+  return digits ? `${digits}@s.whatsapp.net` : "";
+}
+
 export const config = {
   port: Number(process.env.PORT) || 3000,
   nodeEnv: process.env.NODE_ENV || "development",
@@ -23,7 +31,7 @@ export const config = {
 
   waAutoConnect: parseBool(process.env.WA_AUTO_CONNECT, true),
   waInteractiveMode: parseBool(process.env.WA_INTERACTIVE_MODE, true),
-  ownerWhatsappJid: (process.env.OWNER_WHATSAPP_JID || "").trim(),
+  ownerWhatsappJid: normalizeWhatsappJid(process.env.OWNER_WHATSAPP_NUMBER || process.env.OWNER_WHATSAPP_JID),
 
   dashboardPassword: (process.env.OWNER_DASHBOARD_PASSWORD || "").trim(),
   seedDemoData: parseBool(process.env.SEED_DEMO_DATA, false)
