@@ -67,7 +67,7 @@ function groupMenuByCategory(menuItems) {
   }));
 }
 
-/* -------------------- Safe Interactive Senders -------------------- */
+/* -------------------- Safe Interactive Senders (@itsukichan/baileys) -------------------- */
 async function sendInteractiveButtons(sendMessage, jid, { header, body, footer, buttons }) {
   if (!config.waInteractiveMode) {
     const fallback = `${body}\n\n` + buttons.map((b, i) => `${i + 1}. ${b.text}`).join("\n");
@@ -75,21 +75,19 @@ async function sendInteractiveButtons(sendMessage, jid, { header, body, footer, 
   }
   try {
     return await sendMessage(jid, {
-      interactive: {
-        header: header ? { title: header } : undefined,
-        body,
-        footer: footer || `${config.businessName} • Automated Ordering`,
-        nativeFlow: {
-          buttons: buttons.slice(0, 10).map(b => ({
-            type: "quick_reply",
-            id: b.id,
-            text: b.text
-          }))
-        }
-      }
+      text: body,
+      title: header || undefined,
+      footer: footer || `${config.businessName} • Automated Ordering`,
+      interactiveButtons: buttons.slice(0, 10).map(b => ({
+        name: "quick_reply",
+        buttonParamsJson: JSON.stringify({
+          display_text: b.text,
+          id: b.id
+        })
+      }))
     });
   } catch (err) {
-    console.warn("[Bot] Interactive buttons failed, falling back to text:", err?.message || err);
+    console.warn("[Bot] interactiveButtons failed, falling back to text:", err?.message || err);
     const fallback = `${body}\n\n` + buttons.map((b, i) => `${i + 1}. ${b.text}`).join("\n");
     return sendMessage(jid, { text: fallback });
   }
@@ -105,23 +103,21 @@ async function sendMenuList(sendMessage, jid, menuItems, introText) {
 
   try {
     return await sendMessage(jid, {
-      interactive: {
-        header: { title: `${config.businessName} Menu` },
-        body: introText,
-        footer: `Prices in ${config.currency} • Or type your order directly`,
-        nativeFlow: {
-          buttons: [
-            {
-              type: "single_select",
-              title: "Browse Menu",
-              sections: groupMenuByCategory(menuItems)
-            }
-          ]
+      text: introText,
+      title: `${config.businessName} Menu`,
+      footer: `Prices in ${config.currency} • Or type your order directly`,
+      interactiveButtons: [
+        {
+          name: "single_select",
+          buttonParamsJson: JSON.stringify({
+            title: "Browse Menu",
+            sections: groupMenuByCategory(menuItems)
+          })
         }
-      }
+      ]
     });
   } catch (err) {
-    console.warn("[Bot] Interactive menu list failed, falling back to text:", err?.message || err);
+    console.warn("[Bot] interactiveButtons menu list failed, falling back to text:", err?.message || err);
     const lines = menuItems.map((m, i) => `${i + 1}. *${m.name}* — ${money(m.price)}`);
     return sendMessage(jid, {
       text: `${introText}\n\n${lines.join("\n")}\n\nReply with the item names you'd like to add.`

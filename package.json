@@ -5,14 +5,14 @@
   "main": "server.js",
   "type": "module",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=20.0.0 <25.0.0"
   },
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "^7.2.4",
+    "@itsukichan/baileys": "^7.4.0",
     "dotenv": "^16.4.7",
     "express": "^5.1.0",
     "openai": "^4.96.0",

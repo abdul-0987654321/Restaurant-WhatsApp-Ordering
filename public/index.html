@@ -600,7 +600,7 @@
         </div>
 
         <div class="panel-footer">
-          <span id="footerInfo">Baileys interactive nativeFlow buttons + OpenAI assistant + real database</span>
+          <span id="footerInfo">@itsukichan/baileys interactiveButtons + OpenAI assistant + real database</span>
           <span>Built by <strong style="color:#E1F5EE;">Abdul Dev</strong> • abduldev.tech</span>
         </div>
       </section>
@@ -776,7 +776,7 @@
         }
 
         el("footerInfo").textContent =
-          `Baileys nativeFlow interactive buttons: ${state.config.interactiveMode ? "ON" : "OFF"} • DB: ${dbType}${state.config.db?.persistentAcrossRedeploys ? " (Persistent)" : " (Local file)"}`;
+          `@itsukichan/baileys interactiveButtons: ${state.config.interactiveMode ? "ON" : "OFF"} • DB: ${dbType}${state.config.db?.persistentAcrossRedeploys ? " (Persistent)" : " (Local file)"}`;
       }
 
       function renderStats(pulse = false) {
@@ -855,7 +855,7 @@
             <div style="font-size:15px;font-weight:700;color:#E1F5EE;">WhatsApp Connected</div>
             <div class="qr-meta">
               Account: <strong>${esc(wa.user?.name || "Active")}</strong><br/>
-              Interactive nativeFlow buttons: <strong>${state.config.interactiveMode ? "Enabled" : "Disabled"}</strong><br/>
+              Interactive buttons (@itsukichan/baileys): <strong>${state.config.interactiveMode ? "Enabled" : "Disabled"}</strong><br/>
               Send <code>hi</code> or <code>menu</code> to this WhatsApp number to test live ordering.
             </div>`;
         } else if (wa.status === "qr" && wa.qrDataUrl) {

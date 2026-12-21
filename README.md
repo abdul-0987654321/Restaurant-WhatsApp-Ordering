@@ -1,7 +1,7 @@
 # Restaurant WhatsApp Ordering Bot (Baileys + OpenAI + Live Dashboard)
 
 A full-stack WhatsApp Ordering Bot built by **Abdul Dev** ([abduldev.tech](https://abduldev.tech)) using:
-- **Baileys (`@whiskeysockets/baileys` v7)** with **interactive `nativeFlow` buttons** (`quick_reply` + `single_select` menu list) and automatic text fallback for older WhatsApp clients.
+- **Baileys (`@itsukichan/baileys` v7.4)** with **`interactiveButtons`** (`quick_reply` + `single_select` menu list) and automatic text fallback for older WhatsApp clients.
 - **OpenAI API** (`OPENAI_API_KEY`) for natural-language ordering in English & Roman Urdu.
 - **PostgreSQL (`DATABASE_URL`)** for persistent production storage on Render / Neon / Supabase — with **automatic SQLite (`sql.js`) fallback** locally when `DATABASE_URL` is blank.
 - **Persistent WhatsApp Auth State** stored directly inside the database (`wa_auth_state` table) so Render redeploys keep WhatsApp paired!

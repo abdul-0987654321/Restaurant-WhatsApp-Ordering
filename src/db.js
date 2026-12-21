@@ -89,12 +89,34 @@ function normalizeMenuRow(row) {
 
 export async function initDb() {
   if (config.databaseUrl) {
+    let parsedHost = "";
+    try {
+      const u = new URL(config.databaseUrl);
+      parsedHost = u.hostname;
+      if (!["postgres:", "postgresql:"].includes(u.protocol)) {
+        throw new Error(`Unsupported DATABASE_URL protocol "${u.protocol}" (expected postgresql://)`);
+      }
+    } catch (err) {
+      throw new Error(
+        `Invalid DATABASE_URL (${err.message}). Paste the exact PostgreSQL URI from Render/Supabase/Neon. If your DB password contains special characters like @, #, :, /, or ?, URL-encode them (e.g. @ -> %40).`
+      );
+    }
+
     mode = "postgres";
-    const needsSsl = !config.databaseUrl.includes("localhost") && !config.databaseUrl.includes("127.0.0.1");
+    const needsSsl = !parsedHost.includes("localhost") && !parsedHost.includes("127.0.0.1");
     pgPool = new Pool({
       connectionString: config.databaseUrl,
       ssl: needsSsl ? { rejectUnauthorized: false } : false
     });
+
+    try {
+      await pgPool.query("SELECT 1");
+    } catch (err) {
+      const hint = err?.code === "ENOTFOUND"
+        ? `DNS lookup failed for hostname "${err.hostname || parsedHost}". Common fix: if your DATABASE_URL password contains "@" (for example "...@base..."), replace "@" in the password with "%40" — or verify the full DATABASE_URL copied from Render/Supabase/Neon (or leave DATABASE_URL blank to use SQLite).`
+        : err.message;
+      throw new Error(`PostgreSQL connection failed: ${hint}`);
+    }
 
     await pgPool.query(`
       CREATE TABLE IF NOT EXISTS menu_items (

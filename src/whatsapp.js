@@ -2,9 +2,8 @@ import makeWASocket, {
   BufferJSON,
   DisconnectReason,
   fetchLatestBaileysVersion,
-  getInteractiveResponse,
   initAuthCreds
-} from "@whiskeysockets/baileys";
+} from "@itsukichan/baileys";
 import pino from "pino";
 import QRCode from "qrcode";
 import { config } from "./config.js";
@@ -98,16 +97,58 @@ async function useDatabaseAuthState() {
   };
 }
 
+function unwrapMessage(message) {
+  let m = message;
+  while (m) {
+    if (m.ephemeralMessage?.message) m = m.ephemeralMessage.message;
+    else if (m.viewOnceMessage?.message) m = m.viewOnceMessage.message;
+    else if (m.viewOnceMessageV2?.message) m = m.viewOnceMessageV2.message;
+    else break;
+  }
+  return m;
+}
+
 function extractIncoming(msg) {
-  const m = msg.message;
+  const m = unwrapMessage(msg.message);
   if (!m) return { text: "", actionId: null };
 
-  // Baileys v7 unified interactive response parser (nativeFlow single_select, quick_reply, list, buttons)
-  const interactive = getInteractiveResponse(m);
-  if (interactive) {
+  // @itsukichan/baileys interactiveButtons responses (single_select / native flow)
+  if (m.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson) {
+    try {
+      const parsed = JSON.parse(m.interactiveResponseMessage.nativeFlowResponseMessage.paramsJson);
+      return {
+        actionId: typeof parsed?.id === "string" ? parsed.id : null,
+        text: m.interactiveResponseMessage.body?.text || parsed?.title || ""
+      };
+    } catch {
+      return {
+        actionId: null,
+        text: m.interactiveResponseMessage.body?.text || ""
+      };
+    }
+  }
+
+  // Quick reply / template button response
+  if (m.templateButtonReplyMessage) {
     return {
-      actionId: interactive.id || null,
-      text: interactive.text || interactive.title || ""
+      actionId: m.templateButtonReplyMessage.selectedId || null,
+      text: m.templateButtonReplyMessage.selectedDisplayText || ""
+    };
+  }
+
+  // Classic buttons response
+  if (m.buttonsResponseMessage) {
+    return {
+      actionId: m.buttonsResponseMessage.selectedButtonId || null,
+      text: m.buttonsResponseMessage.selectedDisplayText || ""
+    };
+  }
+
+  // Classic list response
+  if (m.listResponseMessage) {
+    return {
+      actionId: m.listResponseMessage.singleSelectReply?.selectedRowId || null,
+      text: m.listResponseMessage.title || ""
     };
   }
 
