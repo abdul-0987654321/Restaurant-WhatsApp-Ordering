@@ -96,21 +96,13 @@ function formatCartText(cartSummary) {
   return lines.join("\n");
 }
 
-function groupMenuByCategory(menuItems) {
-  const map = new Map();
-  for (const item of menuItems) {
-    const cat = item.category || "Menu";
-    if (!map.has(cat)) map.set(cat, []);
-    map.get(cat).push(item);
-  }
-  return Array.from(map.entries()).map(([title, rows]) => ({
-    title: title.slice(0, 24),
-    rows: rows.map(r => ({
-      id: `add_${r.id}`,
-      title: r.name.slice(0, 24),
-      description: `${money(r.price)} • ${r.description || "Tap to add"}`.slice(0, 72)
-    }))
-  }));
+function formatMenuBtnLabel(item) {
+  const priceTag = ` • ${money(item.price)}`;
+  const maxName = Math.max(8, 32 - priceTag.length);
+  const shortName = item.name.length > maxName
+    ? `${item.name.slice(0, maxName - 1).trim()}…`
+    : item.name;
+  return `${shortName}${priceTag}`;
 }
 
 /* -------------------- Safe Interactive Senders (relayMessage + nativeFlow biz nodes) -------------------- */
@@ -143,38 +135,29 @@ async function sendMenuList(sendMessage, sendInteractive, jid, menuItems, introT
   const numberedMenu = menuItems
     .map((m, i) => `*${i + 1}.* ${m.name} — *${money(m.price)}*\n    _${m.description || ""}_`)
     .join("\n");
-  const fullBody = `${introText}\n\n${numberedMenu}\n\n_On phone: tap *Browse Menu* below. On laptop/web: reply a number (e.g. *1* or *1, 3*)._`;
+  const fullBody = `${introText}\n\n${numberedMenu}\n\nTap a button below to add an item to your cart!`;
 
-  if (!config.waInteractiveMode || typeof sendInteractive !== "function") {
-    return sendMessage(jid, { text: fullBody });
-  }
+  // Use quick_reply buttons (NOT single_select) so the menu loads cleanly on
+  // Android, iOS, AND WhatsApp Web / Desktop laptop with zero "couldn't load" errors.
+  const menuButtons = menuItems.slice(0, 8).map(m => ({
+    id: `add_${m.id}`,
+    text: formatMenuBtnLabel(m)
+  }));
+  menuButtons.push({ id: "action_view_cart", text: "View Cart" });
 
-  try {
-    return await sendInteractive(jid, {
-      header: `${config.businessName} Menu`,
-      body: fullBody,
-      footer: `Prices in ${config.currency} • Reply 0 for Cart`,
-      buttons: [
-        {
-          name: "single_select",
-          buttonParamsJson: JSON.stringify({
-            title: "Browse Menu",
-            sections: groupMenuByCategory(menuItems)
-          })
-        }
-      ]
-    });
-  } catch (err) {
-    console.warn("[Bot] menu list relayMessage failed, falling back to text:", err?.message || err);
-    return sendMessage(jid, { text: fullBody });
-  }
+  return sendInteractiveButtons(sendMessage, sendInteractive, jid, {
+    header: `${config.businessName} Menu`,
+    body: fullBody,
+    footer: `Prices in ${config.currency} • Or type item name / number`,
+    buttons: menuButtons
+  });
 }
 
 async function sendWelcome(sendMessage, sendInteractive, jid, pushName) {
   const greet = pushName ? `Hi ${pushName}!` : "Hi there!";
   return sendInteractiveButtons(sendMessage, sendInteractive, jid, {
     header: config.businessName,
-    body: `${greet} Welcome to *${config.businessName}*.\nOrder fresh food right here on WhatsApp in seconds!\n\n*1.* View Menu\n*2.* View Cart`,
+    body: `${greet} Welcome to *${config.businessName}*.\nOrder fresh food right here on WhatsApp in seconds!`,
     buttons: [
       { id: "action_view_menu", text: "View Menu" },
       { id: "action_view_cart", text: "View Cart" }
@@ -185,13 +168,13 @@ async function sendWelcome(sendMessage, sendInteractive, jid, pushName) {
 async function sendCartSummary(sendMessage, sendInteractive, jid, cartSummary) {
   if (cartSummary.items.length === 0) {
     return sendInteractiveButtons(sendMessage, sendInteractive, jid, {
-      body: "Your cart is empty right now.\n\n*1.* View Menu",
+      body: "Your cart is empty right now. Tap *View Menu* below to browse our dishes!",
       buttons: [{ id: "action_view_menu", text: "View Menu" }]
     });
   }
   return sendInteractiveButtons(sendMessage, sendInteractive, jid, {
     header: "Your Cart",
-    body: `${formatCartText(cartSummary)}\n\n*1.* Checkout  •  *2.* Add More  •  *3.* Clear Cart`,
+    body: formatCartText(cartSummary),
     buttons: [
       { id: "action_checkout", text: "Checkout" },
       { id: "action_view_menu", text: "Add More" },
@@ -203,7 +186,7 @@ async function sendCartSummary(sendMessage, sendInteractive, jid, cartSummary) {
 async function sendOrderTypePrompt(sendMessage, sendInteractive, jid, cartSummary) {
   return sendInteractiveButtons(sendMessage, sendInteractive, jid, {
     header: "Delivery or Pickup?",
-    body: `Your total is *${money(cartSummary.total)}* (${cartSummary.count} ${cartSummary.count === 1 ? "item" : "items"}).\nHow would you like to receive your order?\n\n*1.* Delivery\n*2.* Pickup`,
+    body: `Your total is *${money(cartSummary.total)}* (${cartSummary.count} ${cartSummary.count === 1 ? "item" : "items"}).\nHow would you like to receive your order?`,
     buttons: [
       { id: "type_delivery", text: "Delivery" },
       { id: "type_pickup", text: "Pickup" },
@@ -217,8 +200,7 @@ async function sendConfirmPrompt(sendMessage, sendInteractive, jid, session, car
     `*Customer:* ${session.customerName}`,
     `*Type:* ${session.orderType}`,
     `*Address:* ${session.address}`,
-    `\n${formatCartText(cartSummary)}`,
-    `\n*1.* Confirm Order  •  *2.* Edit Details  •  *3.* Cancel`
+    `\n${formatCartText(cartSummary)}`
   ].join("\n");
 
   return sendInteractiveButtons(sendMessage, sendInteractive, jid, {
@@ -348,7 +330,7 @@ export async function handleIncomingWhatsAppMessage({
         const cartSummary = computeCart(session.cart, menuItems);
         await sendInteractiveButtons(sendMessage, sendInteractive, jid, {
           header: `Added ${item.name}`,
-          body: `Added *1× ${item.name}* (${money(item.price)}).\n\n${formatCartText(cartSummary)}\n\n*1.* Checkout  •  *2.* Add More  •  *3.* Clear Cart`,
+          body: `Added *1× ${item.name}* (${money(item.price)}).\n\n${formatCartText(cartSummary)}`,
           buttons: [
             { id: "action_checkout", text: "Checkout" },
             { id: "action_view_menu", text: "Add More" },
